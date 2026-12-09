@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -20,7 +21,8 @@ from typing import Any, AsyncIterator, Iterator
 import httpx
 import psutil
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 
 import auth_manager
@@ -1057,11 +1059,33 @@ async def lifespan(_app: FastAPI):
             await _STATUS_CACHE.close()
 
 
+class SelectiveGZipMiddleware:
+    """Compress eligible HTTP payloads >= 500 bytes while keeping SSE streaming unbuffered."""
+
+    _SKIP_PREFIXES = ("/api/chat/stream", "/api/voice/")
+    _SKIP_EXACT = {"/app/hivemind-latest.apk"}
+
+    def __init__(self, app: Any, minimum_size: int = 500, compresslevel: int = 6) -> None:
+        self.app = app
+        self._gzip = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=compresslevel)
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
+        if path in self._SKIP_EXACT or path.startswith(self._SKIP_PREFIXES):
+            await self.app(scope, receive, send)
+            return
+        await self._gzip(scope, receive, send)
+
+
 app = FastAPI(title="Hivemind Director", version=DIRECTOR_VERSION, lifespan=lifespan)
 app.add_middleware(IncidentMiddleware, store=incident_store)
 app.add_middleware(ops.TelemetryMiddleware, store=_telemetry_store)
 app.add_middleware(PortalRequestGuard)
 app.add_middleware(health_routes.HealthPrivacy)
+app.add_middleware(SelectiveGZipMiddleware, minimum_size=500, compresslevel=6)
 # The shared Director worker owns only the disabled placeholder. Route Health's prefix to
 # the differently privileged private service when the owner explicitly enables it.
 app.include_router(health_routes.health_router(
@@ -2851,8 +2875,14 @@ class HomePresetReq(BaseModel):
 
 
 @app.get("/api/home/config")
-async def api_home_config():
-    return _home_config_store.get_config()
+async def api_home_config(request: Request):
+    payload = _home_config_store.get_config()
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    etag = f'W/"{hashlib.sha1(raw).hexdigest()[:16]}"'
+    inm = [t.strip() for t in request.headers.get("if-none-match", "").split(",") if t.strip()]
+    if etag in inm or "*" in inm:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
+    return JSONResponse(content=payload, headers={"ETag": etag, "Cache-Control": "no-cache"})
 
 
 @app.put("/api/home/config")
