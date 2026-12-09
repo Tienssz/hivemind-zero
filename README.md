@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/cc5cbfea-5293-490b-a3b3-49acca727728
+
 # Hivemind Zero
 
 **A 2027 spatial face, visual floor-plan builder, and local AI brain built on top of Home Assistant — or running standalone on any spare Linux laptop.**
