@@ -1,0 +1,17 @@
+{
+  "name": "Hivemind Director",
+  "short_name": "Hivemind",
+  "description": "Household Mainframe, Living Avatar, System 1 Chat & Memory Vault",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060913",
+  "theme_color": "#060913",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

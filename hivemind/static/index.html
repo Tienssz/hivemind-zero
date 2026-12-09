@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Director recovery</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.25rem;
+      background: #090a0d; color: #f4f6f9; font: 1rem/1.6 system-ui, sans-serif }
+    main { max-width: 32rem; border: 1px solid #343946; background: #101217; border-radius: 1rem; padding: clamp(1rem, 5vw, 2rem) }
+    h1 { margin: 0; line-height: 1.25; font-size: 1.5rem }
+    p { color: #b7bfcc }
+    nav { display: flex; flex-wrap: wrap; gap: .75rem }
+    a { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .85rem;
+      color: #f4f6f9; background: #242a36; border-radius: .5rem }
+    a:focus-visible { outline: 3px solid #72d5ff; outline-offset: 3px }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>The Director interface is unavailable</h1>
+    <p>The web interface hasn’t loaded. Check whether the backend is responding, then reload. Controls are unavailable on this page.</p>
+    <nav aria-label="Recovery">
+      <a href="/">Reload Director</a>
+      <a href="/health">Check backend status</a>
+    </nav>
+  </main>
+</body>
+</html>

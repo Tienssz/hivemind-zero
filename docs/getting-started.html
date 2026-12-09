@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hivemind Zero — Getting Started &amp; AI Server Manual</title>
+  <style>
+    :root {
+      --bg: #090A0D;
+      --rail: #0B0C10;
+      --card: #101217;
+      --elevated: #161921;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #F4F6F9;
+      --muted: #9097A6;
+      --dim: #636B7B;
+      --accent: #38BDF8;
+      --green: #30D158;
+      --amber: #F59E0B;
+      --violet: #A78BFA;
+      --danger: #F87171;
+      --code-bg: #07080B;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    p code, li code, td code {
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.12rem 0.38rem;
+      font-size: 0.86em;
+      color: #E2E8F0;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 268px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--rail);
+      border-right: 1px solid var(--border);
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 10px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(48, 209, 88, 0.16));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .nav-group-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--dim);
+      padding: 12px 10px 6px;
+    }
+    .nav a {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .nav a:hover, .nav a.active {
+      background: var(--elevated);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav-num {
+      font-size: 11px;
+      font-family: ui-monospace, monospace;
+      color: var(--dim);
+      width: 20px;
+      flex-shrink: 0;
+    }
+
+    .sidebar-foot {
+      border-top: 1px solid var(--border);
+      padding: 14px 10px 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--text);
+    }
+    .dot-green { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .dot-sky { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+
+    /* Mobile top bar */
+    .mobile-bar {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(11, 12, 16, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .mobile-bar select {
+      background: var(--elevated);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+
+    /* Main content */
+    main {
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 40px 36px 96px;
+    }
+
+    .hero {
+      background: radial-gradient(1100px 360px at 15% -15%, rgba(56, 189, 248, 0.14), transparent 60%),
+                  radial-gradient(900px 320px at 85% 0%, rgba(48, 209, 88, 0.10), transparent 55%),
+                  var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px;
+      margin-bottom: 36px;
+    }
+    .hero h1 {
+      margin: 14px 0 12px;
+      font-size: clamp(1.85rem, 3.2vw, 2.55rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      color: var(--muted);
+      font-size: 16px;
+      max-width: 72ch;
+      margin: 0 0 22px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .stat-card {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .stat-card .k { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .stat-card .v { font-size: 17px; font-weight: 600; margin-top: 4px; }
+    .stat-card .s { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+
+    section.chapter {
+      margin-top: 48px;
+      padding-top: 12px;
+      scroll-margin-top: 24px;
+    }
+    .chapter-tag {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    section.chapter h2 {
+      margin: 6px 0 10px;
+      font-size: 1.65rem;
+      letter-spacing: -0.015em;
+    }
+    section.chapter > p.lead {
+      color: var(--muted);
+      font-size: 15.5px;
+      margin: 0 0 22px;
+      max-width: 74ch;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 18px;
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1.08rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .card p, .card li { color: #CBD2DF; font-size: 14.5px; }
+    .card ul, .card ol { margin: 8px 0 0; padding-left: 20px; }
+    .card li + li { margin-top: 6px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 14px;
+      padding: 15px 18px;
+      margin: 16px 0;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      font-size: 14px;
+    }
+    .callout.tip { border-left: 3px solid var(--green); }
+    .callout.info { border-left: 3px solid var(--accent); }
+    .callout.warn { border-left: 3px solid var(--amber); background: rgba(245, 158, 11, 0.06); }
+    .callout.danger { border-left: 3px solid var(--danger); background: rgba(248, 113, 113, 0.06); }
+    .callout-title {
+      font-weight: 700;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+
+    /* Code blocks with copy button */
+    .code-wrap {
+      position: relative;
+      margin: 12px 0 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--code-bg);
+      overflow: hidden;
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .copy-btn {
+      background: var(--elevated);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 120ms ease;
+    }
+    .copy-btn:hover { background: #1F2430; }
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #E2E8F0;
+    }
+
+    /* Tabs */
+    .tab-group { margin: 14px 0; }
+    .tab-bar {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 0;
+      border-radius: 7px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #232836;
+      color: var(--text);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Screenshots */
+    figure.shot {
+      margin: 18px 0 24px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    figure.shot .shot-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #0D0F14;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dots { display: flex; gap: 6px; }
+    .dots span { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,0.14); }
+    figure.shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #090A0D;
+    }
+    figure.shot figcaption {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    figure.shot figcaption strong { color: var(--text); }
+
+    /* Prompt accordion / cards */
+    .prompt-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .prompt-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+    .prompt-title h4 { margin: 0; font-size: 15px; }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .mobile-bar { display: flex; }
+      main { padding: 24px 18px 72px; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      .hero { padding: 24px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="mobile-bar">
+  <div style="display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:0.1em;font-size:13px;">
+    <span class="dot-sky"></span> HIVEMIND ZERO MANUAL
+  </div>
+  <select aria-label="Jump to section" onchange="if(this.value) location.hash=this.value;">
+    <option value="#overview">00 · Overview</option>
+    <option value="#hardware">01 · Spare Laptop Server</option>
+    <option value="#ssh">02 · Passwordless SSH</option>
+    <option value="#install">03 · Install &amp; UI Tour</option>
+    <option value="#ai-dev">04 · Develop With AI</option>
+    <option value="#safety">05 · Security &amp; Day-2</option>
+  </select>
+</div>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 2v7M12 15v7M3.5 7l6 3.5M14.5 13.5l6 3.5M20.5 7l-6 3.5M9.5 13.5l-6 3.5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Hivemind Zero</div>
+          <div class="brand-sub">Field Manual &amp; AI Playbook</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Manual Chapters">
+        <div class="nav-group-label">Foundations</div>
+        <a href="#overview"><span class="nav-num">00</span>Why &amp; Architecture</a>
+        <a href="#hardware"><span class="nav-num">01</span>Spare Laptop Server</a>
+        <a href="#ssh"><span class="nav-num">02</span>Passwordless SSH</a>
+
+        <div class="nav-group-label">Hivemind Portal</div>
+        <a href="#install"><span class="nav-num">03</span>Install &amp; Setup Tour</a>
+        <a href="#tour-wizard"><span class="nav-num">·</span>4-Step Setup Wizard</a>
+        <a href="#tour-floorplan"><span class="nav-num">·</span>Spatial Blueprint</a>
+        <a href="#tour-voice"><span class="nav-num">·</span>Voice &amp; Integrations</a>
+        <a href="#tour-automations"><span class="nav-num">·</span>Automations Studio</a>
+
+        <div class="nav-group-label">AI Co-Pilot Workflow</div>
+        <a href="#ai-dev"><span class="nav-num">04</span>How to Develop With AI</a>
+        <a href="#ai-brain"><span class="nav-num">·</span>AGENTS.md &amp; SOUL.md</a>
+        <a href="#ai-prompts"><span class="nav-num">·</span>Prompt Playbook</a>
+
+        <div class="nav-group-label">Operations</div>
+        <a href="#safety"><span class="nav-num">05</span>Security &amp; Backups</a>
+      </nav>
+    </div>
+
+    <div class="sidebar-foot">
+      <div class="pill"><span class="dot-green"></span> Local-First · MIT</div>
+      <p style="margin:10px 0 0;color:var(--dim);">Zero cloud lock-in. Runs offline on any spare laptop or HAOS box.</p>
+    </div>
+  </aside>
+
+  <main>
+    <!-- HERO / OVERVIEW -->
+    <section id="overview" class="hero">
+      <span class="pill"><span class="dot-sky"></span> Open-Source Smart Home Command Center</span>
+      <h1>From Spare Laptop to an AI-Managed Home Server</h1>
+      <p>
+        Hivemind Zero turns an old laptop or mini-PC into a quiet, local-first smart home brain integrated with
+        Home Assistant, spatial floor plans, offline voice (Piper TTS) or ElevenLabs, local automations, and an
+        Android TV/phone companion. Even better: once SSH is configured, your favorite AI coding assistant becomes a
+        full-time systems engineer for your house.
+      </p>
+
+      <div class="grid-3">
+        <div class="stat-card">
+          <div class="k">Hardware Budget</div>
+          <div class="v">$0 Spare Laptop</div>
+          <div class="s">Uses ~6–12W at idle with a built-in battery UPS against brief power cuts.</div>
+        </div>
+        <div class="stat-card">
+          <div class="k">AI Mode</div>
+          <div class="v">Local OR Cloud API</div>
+          <div class="s">Run 100% offline with Ollama, or skip local LLMs and link your ChatGPT, Gemini, Claude, or Antigravity account.</div>
+        </div>
+        <div class="stat-card">
+          <div class="k">Workflow</div>
+          <div class="v">SSH + AI Co-Pilot</div>
+          <div class="s">Let Antigravity, Claude Code, Codex, or Cursor inspect, test, and evolve your server safely.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 1: HARDWARE & UBUNTU SERVER -->
+    <section id="hardware" class="chapter">
+      <div class="chapter-tag">Chapter 01</div>
+      <h2>Turn Any Spare Laptop Into a 24/7 Ubuntu Server</h2>
+      <p class="lead">
+        A used ThinkPad, Dell Precision/Latitude, mini-PC, or Raspberry Pi works great. Hivemind Zero is a modular template &amp; foundation — you do <strong>not</strong> need an expensive GPU if you link an existing cloud AI subscription or API.
+      </p>
+
+      <div class="card">
+        <h3>System Requirements (Choose Your AI Footprint)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Setup Mode</th>
+              <th>Hardware Needed</th>
+              <th>AI &amp; Voice Engines</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Light / Cloud-API Mode</strong> <em>(No GPU)</em></td>
+              <td>Any 64-bit laptop, mini-PC, or Pi 4/5 &middot; <strong>2 GB RAM</strong> &middot; 10 GB disk</td>
+              <td>Link your existing <strong>ChatGPT / Codex, Gemini, Antigravity, or Claude</strong> API or subscription &mdash; local LLM completely optional.</td>
+            </tr>
+            <tr>
+              <td><strong>100% Offline Local Mode</strong></td>
+              <td>Spare laptop / mini-PC &middot; <strong>8&ndash;16 GB RAM</strong> &middot; optional 4 GB+ VRAM GPU</td>
+              <td>Runs local <strong>Ollama</strong> (<code>qwen2.5:3b</code>, <code>moondream</code>) + zero-cost CPU <strong>Piper TTS</strong> with zero internet required.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>1. Flash Minimal Ubuntu Server LTS</h3>
+        <ol>
+          <li>Download <strong>Ubuntu Server 24.04 LTS</strong> (or newer LTS) and flash it to a USB stick using Raspberry Pi Imager or Balena Etcher.</li>
+          <li>Boot the laptop from USB (<code>F12</code> / <code>F11</code> / <code>Esc</code> at power-on) and select the minimal server install.</li>
+          <li>Create a simple lowercase username such as <code>ubuntu</code> or <code>hivemind</code>.</li>
+          <li>When prompted, check <strong>Install OpenSSH server</strong> — this lets you unplug the monitor/keyboard forever and manage everything from your main desk PC.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h3>2. Set Two Critical BIOS / Firmware Options</h3>
+        <p>Before closing the laptop lid and tucking it near your router, press <code>F2</code> or <code>Del</code> at boot to enter BIOS setup:</p>
+        <ul>
+          <li><strong>AC Power Recovery &rarr; Power On:</strong> Ensures the server automatically boots back up after an extended outage.</li>
+          <li><strong>Wake / USB Power (Optional):</strong> Disable Wi-Fi if you have a wired Ethernet cable plugged into your router for rock-solid latency.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>3. Stop Linux From Sleeping When You Close the Lid</h3>
+        <p>By default, Ubuntu suspends laptops the moment the lid closes. Run this once on the server so closing the lid only turns off the screen while keeping all containers and services online 24/7:</p>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Run on your Ubuntu server</span>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <pre><code>sudo tee /etc/systemd/logind.conf.d/no-sleep.conf &gt;/dev/null &lt;&lt;'EOF'
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+IdleAction=ignore
+EOF
+sudo systemctl restart systemd-logind</code></pre>
+        </div>
+        <div class="callout tip">
+          <div class="callout-title">Router Static IP Tip</div>
+          Log into your router's DHCP settings and reserve a permanent local IP for your server (e.g., <code>192.168.1.50</code>). That way SSH and browser bookmarks never change after a reboot.
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 2: PASSWORDLESS SSH -->
+    <section id="ssh" class="chapter">
+      <div class="chapter-tag">Chapter 02</div>
+      <h2>Set Up Passwordless SSH (The Foundation for AI Agents)</h2>
+      <p class="lead">
+        Passwordless SSH keys let both <strong>you</strong> and your <strong>AI coding assistant</strong> run diagnostics,
+        edit files, and deploy services via a single short alias like <code>ssh hivemind</code> without typing passwords.
+      </p>
+
+      <div class="card">
+        <h3>Step A — Generate an Ed25519 Key on Your Main PC</h3>
+        <p>Open a terminal (PowerShell on Windows 11, Terminal on macOS/Linux) and run:</p>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Main Workstation (Windows / macOS / Linux)</span>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <pre><code>ssh-keygen -t ed25519 -C "workstation-to-hivemind"</code></pre>
+        </div>
+        <p>Press <code>Enter</code> to accept the default path (<code>~/.ssh/id_ed25519</code>). Leave the passphrase empty if you want non-interactive AI SSH commands, or use your OS SSH agent.</p>
+      </div>
+
+      <div class="card">
+        <h3>Step B — Copy Your Public Key to the Server</h3>
+        <div class="tab-group" data-tabs>
+          <div class="tab-bar" role="tablist">
+            <button class="tab-btn active" type="button" data-tab="win">Windows PowerShell</button>
+            <button class="tab-btn" type="button" data-tab="unix">macOS / Linux</button>
+          </div>
+          <div class="tab-panel active" data-panel="win">
+            <div class="code-wrap">
+              <div class="code-head">
+                <span>Windows PowerShell (replace IP &amp; username)</span>
+                <button class="copy-btn" type="button" data-copy>Copy</button>
+              </div>
+              <pre><code>type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh ubuntu@192.168.1.50 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="unix">
+            <div class="code-wrap">
+              <div class="code-head">
+                <span>macOS / Linux Terminal</span>
+                <button class="copy-btn" type="button" data-copy>Copy</button>
+              </div>
+              <pre><code>ssh-copy-id -i ~/.ssh/id_ed25519.pub ubuntu@192.168.1.50</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Step C — Create the <code>ssh hivemind</code> Shortcut</h3>
+        <p>Add these 5 lines to <code>~/.ssh/config</code> (on Windows: <code>C:\Users\&lt;You&gt;\.ssh\config</code>):</p>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>~/.ssh/config</span>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <pre><code>Host hivemind
+  HostName 192.168.1.50
+  User ubuntu
+  IdentityFile ~/.ssh/id_ed25519
+  ServerAliveInterval 60
+  ServerAliveCountMax 3</code></pre>
+        </div>
+        <p>Verify it works with zero prompts:</p>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Test passwordless login</span>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <pre><code>ssh hivemind "hostnamectl --static && uptime"</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 3: INSTALL & VISUAL WALKTHROUGH -->
+    <section id="install" class="chapter">
+      <div class="chapter-tag">Chapter 03</div>
+      <h2>Install &amp; Tour Hivemind Zero</h2>
+      <p class="lead">
+        Choose the installation path that matches your setup: 1-click inside Home Assistant OS, or Docker Compose on your Ubuntu server.
+      </p>
+
+      <div class="card">
+        <div class="tab-group" data-tabs>
+          <div class="tab-bar" role="tablist">
+            <button class="tab-btn active" type="button" data-tab="docker">Option A · Docker Compose (Ubuntu Server)</button>
+            <button class="tab-btn" type="button" data-tab="haos">Option B · Home Assistant OS Add-on</button>
+          </div>
+
+          <div class="tab-panel active" data-panel="docker">
+            <p>Install Docker on your Ubuntu server, clone the sanitized open-source release, copy <code>.env.example</code>, and boot:</p>
+            <div class="code-wrap">
+              <div class="code-head">
+                <span>Run on hivemind over SSH</span>
+                <button class="copy-btn" type="button" data-copy>Copy</button>
+              </div>
+              <pre><code>git clone &lt;YOUR_HIVEMIND_OPEN_REPO_URL&gt; ~/hivemind
+cd ~/hivemind
+cp .env.example .env
+# Edit .env: add HA_URL + Long-Lived HA_TOKEN (or start blank-slate first!)
+docker compose up -d --build</code></pre>
+            </div>
+            <p>Open <code>http://192.168.1.50:8000</code> in any browser on your home Wi-Fi.</p>
+          </div>
+
+          <div class="tab-panel" data-panel="haos">
+            <ol>
+              <li>In Home Assistant, go to <strong>Settings &rarr; Add-ons &rarr; Add-on Store &rarr; Repositories</strong> (top-right <code>⋮</code> menu).</li>
+              <li>Paste your Hivemind Zero repository URL and click <strong>Add</strong>.</li>
+              <li>Click <strong>Hivemind</strong> &rarr; <strong>Install</strong> &rarr; <strong>Start</strong> &rarr; <strong>Open Web UI</strong>. Hivemind automatically connects over <code>SUPERVISOR_TOKEN</code> with zero manual tokens required.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <figure id="tour-wizard" class="shot">
+        <div class="shot-bar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <span>Step 1 · First-Boot Experience (Blank Slate Mode)</span>
+        </div>
+        <img src="screenshots/01-setup-wizard.png" alt="Hivemind Zero 4-step Home Setup Wizard modal" loading="lazy" />
+        <figcaption>
+          <strong>4-Step Home Setup Wizard:</strong> On first launch, Hivemind guides you through picking your Country/Region preset (auto-configuring currency symbol, <code>°C</code>/<code>°F</code> units, timezone, and kWh pricing), household members, starter floor plan, and local Home Assistant / AI connections.
+        </figcaption>
+      </figure>
+
+      <figure id="tour-floorplan" class="shot">
+        <div class="shot-bar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <span>Step 2 · Living Spatial Blueprint</span>
+        </div>
+        <img src="screenshots/02-spatial-home.png" alt="Hivemind Zero Living Spatial Blueprint with Ground and Upstairs floors" loading="lazy" />
+        <figcaption>
+          <strong>Living Spatial Blueprint:</strong> Every light, room group, climate sensor, Wi-Fi access point, and camera renders directly on your home's interactive floor plan instead of an endless list of toggles.
+        </figcaption>
+      </figure>
+
+      <figure class="shot">
+        <div class="shot-bar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <span>Step 3 · Visual Floor-Plan Builder</span>
+        </div>
+        <img src="screenshots/03-floorplan-builder.png" alt="Hivemind Zero Visual Floor-Plan Builder slide-over panel" loading="lazy" />
+        <figcaption>
+          <strong>Zero-Code Floor-Plan Builder:</strong> Switch presets (Townhouse, 2-Story Home, 1-Floor Apartment, Minimal Studio) or resize, rename, and arrange rooms visually via <strong>Customize</strong>.
+        </figcaption>
+      </figure>
+
+      <figure id="tour-voice" class="shot">
+        <div class="shot-bar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <span>Step 4 · Integrations Hub &amp; Voice Engine (Piper / ElevenLabs)</span>
+        </div>
+        <img src="screenshots/04-integrations-voice.png" alt="Hivemind Zero Integrations Hub showing Home Assistant, Voice Engine TTS, and AI providers" loading="lazy" />
+        <figcaption>
+          <strong>Unified Integrations &amp; Voice Engine:</strong> Configure Home Assistant, Philips Hue, Matter/Thread, UniFi, and Telegram alongside your choice of <strong>100% offline Piper CPU voice</strong> or optional <strong>ElevenLabs Studio TTS</strong> (with automatic fallback to Piper if offline).
+        </figcaption>
+      </figure>
+
+      <figure id="tour-automations" class="shot">
+        <div class="shot-bar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <span>Step 5 · Automations Studio</span>
+        </div>
+        <img src="screenshots/05-automations-studio.png" alt="Hivemind Zero Automations Studio with safe starter blueprints" loading="lazy" />
+        <figcaption>
+          <strong>Automations Studio:</strong> Start from curated blueprints (Evening Wind-Down, Bedtime Off, Top Floor Comfort), simulate schedules safely, and run guarded hardware sweeps without touching unapproved devices.
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- CHAPTER 4: HOW TO DEVELOP WITH AI -->
+    <section id="ai-dev" class="chapter">
+      <div class="chapter-tag">Chapter 04 · The Superpower</div>
+      <h2>How to Develop &amp; Maintain Your Server With AI</h2>
+      <p class="lead">
+        You do not need to memorize Docker flags or React hooks to customize Hivemind Zero. Treat it as your <strong>living smart-home foundation &amp; template</strong>: once <code>ssh hivemind</code> works,
+        connect <strong>ChatGPT Codex, Antigravity, or Claude Code</strong> straight to your laptop to read logs, add rooms or integrations, run unit tests,
+        and verify services live.
+      </p>
+
+      <div class="callout info">
+        <div class="callout-title">Inside the App: 2-Tier AI Chat (Ask)</div>
+        Every question in the <strong>Ask</strong> tab sees your live floor plan, lights, climate, local SQLite memories, and connected member accounts (Google Calendar, Spotify, Steam) &mdash; replying locally when Ollama is present or automatically escalating to your linked cloud AI.
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Connect Your AI Agent</h3>
+          <ul>
+            <li><strong>Terminal Agents (Claude Code / Codex CLI / Antigravity):</strong> Tell the agent in plain English: <em>"Manage our server via <code>ssh hivemind</code>; code lives in <code>~/hivemind</code>."</em></li>
+            <li><strong>IDE Agents (Antigravity / VS Code / Cursor):</strong> Install the <strong>Remote - SSH</strong> extension, press <code>Ctrl+Shift+P</code> &rarr; <em>Connect to Host</em> &rarr; pick <code>hivemind</code>, and open your project folder natively.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>The Engineering Mindset (<code>If &rarr; Then &rarr; Verify</code>)</h3>
+          <p>Think like a systems director, not a typist. Every strong prompt answers three things:</p>
+          <ul>
+            <li><strong>IF (Trigger / Goal):</strong> What problem or feature you want.</li>
+            <li><strong>THEN (Bounded Change):</strong> Which service/file to inspect + what NOT to touch.</li>
+            <li><strong>VERIFY (Proof):</strong> Exact test, health check, or <code>curl</code> command that proves it works.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div id="ai-brain" class="card">
+        <h3>Give Your AI a Lean "Brain" (<code>AGENTS.md</code> + <code>SOUL.md</code>)</h3>
+        <p>
+          Research (including ETH Zurich's context-file benchmarks) shows shorter, high-signal project instructions dramatically
+          outperform 500-line manuals. Save a concise <code>AGENTS.md</code> in the root of your server repo so every AI session knows
+          your rules immediately:
+        </p>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>~/hivemind/AGENTS.md (starter template &lt; 35 lines)</span>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <pre><code># Home Server Operating Rules
+
+## Where Everything Lives
+- Server: `ssh hivemind` (Ubuntu LTS, single repo at `~/hivemind`).
+- Portal URL (LAN only): `http://192.168.1.50:8000`.
+- Secrets live ONLY in `.env` — NEVER print, commit, or paste tokens into docs.
+
+## Non-Negotiable Safety Guardrails
+1. Inspect SQLite databases read-only first (`?mode=ro` URI mode).
+2. NEVER toggle physical lights, thermostats, locks, or alarms during automated tests — mock upstream APIs instead.
+3. Always inspect exact file lines before editing; do not guess symbol names or routes.
+4. Before reporting "done", run tests, restart the container/service cleanly, and verify HTTP 200 on `/health` and `/api/status`.</code></pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>~/hivemind/SOUL.md (optional personality &amp; anti-sycophancy guide)</span>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <pre><code># Co-Pilot Principles
+- Calm, direct, honest builder mindset. No filler or forced enthusiasm.
+- Disagreement protocol: if my proposed shortcut risks data loss, security exposure, or brittle hacks, say "No — here is why" and propose the clean fix.
+- Evidence only: never claim a test passed or a port responded unless you observed the real output after the final edit.</code></pre>
+        </div>
+
+        <div class="callout warn">
+          <div class="callout-title">PowerShell &rarr; Linux Tip (Windows Users)</div>
+          When asking an AI on Windows to run multi-line Python/Bash over <code>ssh hivemind</code>, add:
+          <em>"Strip CRLF and base64-encode multi-line scripts before piping over SSH."</em> That prevents Windows line-ending bugs automatically.
+        </div>
+      </div>
+
+      <div id="ai-prompts" class="chapter" style="margin-top:28px;">
+        <h3 style="margin-bottom:14px;">5 Copy-Paste AI Prompts You Can Use Right Away</h3>
+
+        <div class="prompt-card">
+          <div class="prompt-title">
+            <h4>1. Morning Server Health &amp; Disk Audit</h4>
+            <span class="badge">Read-Only</span>
+          </div>
+          <div class="code-wrap">
+            <div class="code-head"><span>Prompt</span><button class="copy-btn" type="button" data-copy>Copy</button></div>
+            <pre><code>Connect via `ssh hivemind` and run a read-only health check: check `df -h`, container/service status (`docker compose ps` or `systemctl`), open runtime incidents on `/api/incidents?status=open`, and any errors in the last 50 log lines. Do not change anything yet — give me a concise status summary.</code></pre>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-title">
+            <h4>2. Add &amp; Verify a New Smart Home Feature</h4>
+            <span class="badge">If &rarr; Then &rarr; Verify</span>
+          </div>
+          <div class="code-wrap">
+            <div class="code-head"><span>Prompt</span><button class="copy-btn" type="button" data-copy>Copy</button></div>
+            <pre><code>On `ssh hivemind` inside `~/hivemind`: inspect how integrations store settings and expose endpoints. Add a read-only endpoint for [my solar inverter / sensor] using an env var token from `.env` (no hardcoded secrets). Add a mocked unit test, run the full test suite, build the frontend cleanly, restart the service, and verify HTTP 200 without touching real home devices.</code></pre>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-title">
+            <h4>3. Troubleshoot a Slow Endpoint or Crashing Container</h4>
+            <span class="badge">Root Cause</span>
+          </div>
+          <div class="code-wrap">
+            <div class="code-head"><span>Prompt</span><button class="copy-btn" type="button" data-copy>Copy</button></div>
+            <pre><code>Investigate why `[endpoint or container]` is slow or restarting on `ssh hivemind`. Read the exact logs and timing breakdown first, identify the root cause with line numbers before editing anything, propose a minimal fix with tests, and measure before/after latency once deployed.</code></pre>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-title">
+            <h4>4. Teach Your AI a Repeatable Task (<code>SKILL.md</code>)</h4>
+            <span class="badge">Automation</span>
+          </div>
+          <div class="code-wrap">
+            <div class="code-head"><span>Prompt</span><button class="copy-btn" type="button" data-copy>Copy</button></div>
+            <pre><code>Package our safe deploy &amp; rollback steps into `.agents/skills/deploy-hivemind/SKILL.md` so future sessions always run unit tests + typecheck + production build + post-restart `/health` check in the exact same order.</code></pre>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-title">
+            <h4>5. Safe SQLite Inspection Before Schema Edits</h4>
+            <span class="badge">Data Safety</span>
+          </div>
+          <div class="code-wrap">
+            <div class="code-head"><span>Prompt</span><button class="copy-btn" type="button" data-copy>Copy</button></div>
+            <pre><code>First back up our SQLite DB safely with `.backup`, inspect schemas using `?mode=ro` read-only queries, verify row counts before and after, and confirm zero regressions via unit tests.</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 5: SECURITY & DAY-2 -->
+    <section id="safety" class="chapter">
+      <div class="chapter-tag">Chapter 05</div>
+      <h2>Security, Backups &amp; Day-2 Checklists</h2>
+      <p class="lead">
+        Keeping a self-hosted AI server safe is simple when you follow three rules: never expose internal dashboards directly
+        to the public internet, isolate secrets, and verify backups can actually restore.
+      </p>
+
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>Best Practice</th>
+              <th>Never Do This</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Remote Access</strong></td>
+              <td>Keep port <code>8000</code> LAN-only and use <strong>Tailscale</strong> or WireGuard VPN when away from home.</td>
+              <td>Never port-forward <code>8000</code>, <code>8123</code>, or SSH port <code>22</code> directly on your router.</td>
+            </tr>
+            <tr>
+              <td><strong>API Keys &amp; Tokens</strong></td>
+              <td>Store HA, Telegram, ElevenLabs, and AI keys strictly in <code>.env</code> (chmod <code>600</code>).</td>
+              <td>Never commit <code>.env</code>, OAuth JSONs, or real LAN topology into Git or AI instructions.</td>
+            </tr>
+            <tr>
+              <td><strong>Nightly Backups</strong></td>
+              <td>Back up <code>/data/*.db</code> using SQLite online backup (or stop/snapshot volumes) every night.</td>
+              <td>Never copy a live WAL-mode SQLite file blindly mid-write without <code>sqlite3 .backup</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Before Going Public</strong></td>
+              <td>Run <code>python3 home_builder.py --scan</code> or export via Hivemind Zero's built-in leak scanner.</td>
+              <td>Never push raw local repos without stripping MAC addresses, IPs, names, and tokens.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout danger">
+          <div class="callout-title">Emergency Reset / Quick Log Tail</div>
+          If a container ever misbehaves after an experiment, inspect logs immediately over SSH:
+          <code>ssh hivemind "cd ~/hivemind && docker compose logs --tail=80 -f"</code>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  // Copy button feedback on every code/prompt block
+  document.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const wrap = btn.closest('.code-wrap');
+      const code = wrap?.querySelector('pre')?.innerText || '';
+      try {
+        await navigator.clipboard.writeText(code);
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.style.borderColor = 'rgba(48, 209, 88, 0.55)';
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.style.borderColor = '';
+        }, 1400);
+      } catch {
+        btn.textContent = 'Copy manually';
+      }
+    });
+  });
+
+  // Accessible tabs for Windows/Unix & Docker/HAOS sections
+  document.querySelectorAll('[data-tabs]').forEach(group => {
+    const btns = group.querySelectorAll('[data-tab]');
+    const panels = group.querySelectorAll('[data-panel]');
+    btns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-tab');
+        btns.forEach(b => b.classList.toggle('active', b === btn));
+        panels.forEach(p => p.classList.toggle('active', p.getAttribute('data-panel') === key));
+      });
+    });
+  });
+
+  // Highlight active TOC link while scrolling
+  const navLinks = [...document.querySelectorAll('.nav a[href^="#"]')];
+  const sections = navLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const onScroll = () => {
+    const y = window.scrollY + 140;
+    let current = sections[0];
+    for (const sec of sections) {
+      if (sec.offsetTop <= y) current = sec;
+    }
+    navLinks.forEach(a => a.classList.toggle('active', current && a.getAttribute('href') === '#' + current.id));
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+</script>
+</body>
+</html>

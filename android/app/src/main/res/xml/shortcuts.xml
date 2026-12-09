@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="server_settings"
+        android:enabled="true"
+        android:icon="@drawable/ic_hivemind_mark"
+        android:shortcutShortLabel="@string/shortcut_settings">
+        <intent
+            android:action="dev.hivemind.app.ACTION_SETTINGS"
+            android:targetPackage="dev.hivemind.app"
+            android:targetClass="dev.hivemind.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="check_update"
+        android:enabled="true"
+        android:icon="@drawable/ic_hivemind_mark"
+        android:shortcutShortLabel="@string/shortcut_update">
+        <intent
+            android:action="dev.hivemind.app.ACTION_UPDATE"
+            android:targetPackage="dev.hivemind.app"
+            android:targetClass="dev.hivemind.app.MainActivity" />
+    </shortcut>
+</shortcuts>

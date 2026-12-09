@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Hivemind" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#090A0D</item>
+        <item name="android:statusBarColor">#090A0D</item>
+        <item name="android:navigationBarColor">#090A0D</item>
+        <item name="colorPrimary">#38BDF8</item>
+        <item name="colorOnPrimary">#090A0D</item>
+    </style>
+</resources>

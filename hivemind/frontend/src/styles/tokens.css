@@ -1,0 +1,20 @@
+:root {
+  --bg-canvas: #090A0D;
+  --bg-surface: #101217;
+  --bg-elevated: #161921;
+  --bg-active: #1E222D;
+  --border-hairline: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  --text-primary: #F4F6F9;
+  --text-secondary: #9097A6;
+  --text-tertiary: #5B6272;
+
+  --accent-light: #F5A623;
+  --accent-focus: #38BDF8;
+  --status-ok: #30D158;
+  --status-warn: #FF9F0A;
+  --status-bad: #FF453A;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}

@@ -1,0 +1,24 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Frontend deps, build outputs & local state
+frontend/node_modules
+frontend/*.tsbuildinfo
+static/dist/
+.env
+*.env
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Private build artifacts (never serve or commit these)
+.private-sourcemaps/

@@ -1,0 +1,34 @@
+[Unit]
+Description=Hivemind Health (private first-party app)
+After=network.target
+
+[Service]
+Type=simple
+User=hivemind-health
+Group=hivemind-health
+WorkingDirectory=/opt/hivemind-health
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DIRECTOR_HEALTH_DB_PATH=/var/lib/hivemind-health/measurements.db
+Environment=DIRECTOR_HEALTH_CREDENTIALS_PATH=/var/lib/hivemind-health/providers.db
+Environment=DIRECTOR_HEALTH_STATIC=/opt/hivemind-health/static/dist
+EnvironmentFile=/etc/hivemind-health/health.env
+ExecStart=/opt/hivemind-health/.venv/bin/uvicorn health_host:app --no-access-log --proxy-headers --forwarded-allow-ips=127.0.0.1 --host 127.0.0.1 --port 8417
+Restart=on-failure
+UMask=0077
+StateDirectory=hivemind-health
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

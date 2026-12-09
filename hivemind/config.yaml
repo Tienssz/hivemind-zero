@@ -1,0 +1,25 @@
+name: "Hivemind Zero"
+description: "Spatial CAD floor-plan interface, visual room builder, local automations & AI layer on top of Home Assistant."
+version: "2.1.0"
+slug: "hivemind_zero"
+url: "https://github.com/your-username/hivemind-zero"
+init: false
+arch:
+  - amd64
+  - aarch64
+homeassistant_api: true
+ports:
+  8000/tcp: 8000
+ports_description:
+  8000/tcp: "Hivemind Web Portal"
+webui: "http://[HOST]:[PORT:8000]"
+options:
+  tz: "Europe/Amsterdam"
+  ollama_url: "http://127.0.0.1:11434"
+  unifi_host: ""
+  unifi_api_key: ""
+schema:
+  tz: str
+  ollama_url: str?
+  unifi_host: str?
+  unifi_api_key: password?

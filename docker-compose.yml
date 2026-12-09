@@ -1,0 +1,48 @@
+services:
+  hivemind:
+    build:
+      context: ./hivemind
+    container_name: hivemind-director
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - HIVEMIND_BLANK_SLATE=1
+      - DIRECTOR_DB_PATH=/data/director.db
+    volumes:
+      - hivemind_data:/data
+    depends_on:
+      - ollama
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: hivemind-homeassistant
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ha_config:/config
+
+  matter-server:
+    image: ghcr.io/home-assistant-libs/python-matter-server:stable
+    container_name: hivemind-matter-server
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - matter_data:/data
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: hivemind-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+volumes:
+  hivemind_data:
+  ha_config:
+  matter_data:
+  ollama_data:

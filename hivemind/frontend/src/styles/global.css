@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scroll-padding-block-end: 4.5rem;
+  }
+
+  html, body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :where(button, a[href], input, select, textarea, [role="button"], [role="tab"], [tabindex]):focus-visible {
+    outline: 2px solid #38BDF8;
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 767px) {
+    html { scroll-padding-block-start: 4.5rem; }
+  }
+
+  html, body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ease-apple {
+  transition-timing-function: var(--ease-out-expo);
+}
+
+/* Tactile Apple-style Range Track */
+input[type="range"].hivemind-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: none;
+}
+
+input[type="range"].hivemind-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #F4F6F9;
+  border: 2px solid #090A0D;
+  box-shadow: -400px 0 0 388px var(--slider-fill, rgba(245, 166, 35, 0.9));
+  cursor: pointer;
+}
+
+input[type="range"].hivemind-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #F4F6F9;
+  border: 2px solid #090A0D;
+  cursor: pointer;
+}
+
+/* Compact inline scrub bar on room cards */
+input[type="range"].room-bar-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+input[type="range"].room-bar-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #F4F6F9;
+  box-shadow: -300px 0 0 296px var(--slider-fill, #F5A623);
+}
+
+input[type="range"].room-bar-slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: none;
+  border-radius: 999px;
+  background: #F4F6F9;
+}
+
+@keyframes triad-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.78; }
+  50% { transform: scale(1.045); opacity: 1; }
+}
+
+.triad-breathe {
+  animation: triad-breathe 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .triad-breathe { animation: none; }
+}
