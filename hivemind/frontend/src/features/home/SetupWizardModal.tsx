@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, Home, Layers, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
 import { apiFetch, apiJson } from '../../lib/api';
 import { useHivemind } from '../../lib/store';
@@ -54,59 +54,71 @@ export const SetupWizardModal: React.FC<{
     }
   };
 
+  const initializedOpenRef = useRef(false);
+  const hydratedConfigRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
-    setStep(0);
-    if (config) {
-      setHomeName(config.profile.home_name || 'My Hivemind Home');
-      let initCountry = config.profile.country || 'CUSTOM';
-      let initTz = config.profile.timezone || 'UTC';
-      let initCur = config.profile.currency || 'EUR';
-      let initTemp: 'C' | 'F' = config.profile.temperature_unit === 'F' ? 'F' : 'C';
-      let initKwh = String(config.profile.kwh_price ?? 0.28);
-
-      if (!config.profile.setup_completed && initCountry === 'CUSTOM') {
-        try {
-          const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-          const tzMap: Array<[string[], string]> = [
-            [['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Phoenix', 'America/Anchorage', 'Pacific/Honolulu', 'America/Detroit'], 'US'],
-            [['America/Toronto', 'America/Vancouver', 'America/Edmonton', 'America/Winnipeg', 'America/Halifax'], 'CA'],
-            [['Europe/London'], 'GB'],
-            [['Europe/Amsterdam'], 'NL'],
-            [['Europe/Berlin'], 'DE'],
-            [['Europe/Paris'], 'FR'],
-            [['Australia/'], 'AU'],
-            [['Asia/Tokyo'], 'JP'],
-          ];
-          const hit = tzMap.find(([prefixes]) => prefixes.some(px => browserTz === px || (px.endsWith('/') && browserTz.startsWith(px))));
-          if (hit) {
-            const match = presetsList.find(pr => pr.code === hit[1]);
-            if (match) {
-              initCountry = match.code;
-              initTz = browserTz || match.timezone;
-              initCur = match.currency;
-              initTemp = match.temperature_unit;
-              initKwh = String(match.kwh_price);
-            }
-          } else if (browserTz) {
-            initTz = browserTz;
-          }
-        } catch {
-          // Ignore environments without Intl timezone support.
-        }
-      }
-
-      setCountry(initCountry);
-      setTimezone(initTz);
-      setCurrency(initCur);
-      setTempUnit(initTemp);
-      setKwhPrice(initKwh);
-      setSelectedPreset(config.architecture.preset_id || 'house_2f');
+    if (!open) {
+      initializedOpenRef.current = false;
+      hydratedConfigRef.current = false;
+      return;
     }
+    if (initializedOpenRef.current) return;
+    initializedOpenRef.current = true;
+    setStep(0);
     apiFetch<{ members: MemberItem[] }>('/api/members', { cache: 'no-store' })
       .then(res => setMembers(res.members || []))
       .catch(() => setMembers([]));
-  }, [open, config]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !config || hydratedConfigRef.current) return;
+    hydratedConfigRef.current = true;
+    setHomeName(config.profile.home_name || 'My Hivemind Home');
+    let initCountry = config.profile.country || 'CUSTOM';
+    let initTz = config.profile.timezone || 'UTC';
+    let initCur = config.profile.currency || 'EUR';
+    let initTemp: 'C' | 'F' = config.profile.temperature_unit === 'F' ? 'F' : 'C';
+    let initKwh = String(config.profile.kwh_price ?? 0.28);
+
+    if (!config.profile.setup_completed && initCountry === 'CUSTOM') {
+      try {
+        const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const tzMap: Array<[string[], string]> = [
+          [['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Phoenix', 'America/Anchorage', 'Pacific/Honolulu', 'America/Detroit'], 'US'],
+          [['America/Toronto', 'America/Vancouver', 'America/Edmonton', 'America/Winnipeg', 'America/Halifax'], 'CA'],
+          [['Europe/London'], 'GB'],
+          [['Europe/Amsterdam'], 'NL'],
+          [['Europe/Berlin'], 'DE'],
+          [['Europe/Paris'], 'FR'],
+          [['Australia/'], 'AU'],
+          [['Asia/Tokyo'], 'JP'],
+        ];
+        const hit = tzMap.find(([prefixes]) => prefixes.some(px => browserTz === px || (px.endsWith('/') && browserTz.startsWith(px))));
+        if (hit) {
+          const match = presetsList.find(pr => pr.code === hit[1]);
+          if (match) {
+            initCountry = match.code;
+            initTz = browserTz || match.timezone;
+            initCur = match.currency;
+            initTemp = match.temperature_unit;
+            initKwh = String(match.kwh_price);
+          }
+        } else if (browserTz) {
+          initTz = browserTz;
+        }
+      } catch {
+        // Ignore environments without Intl timezone support.
+      }
+    }
+
+    setCountry(initCountry);
+    setTimezone(initTz);
+    setCurrency(initCur);
+    setTempUnit(initTemp);
+    setKwhPrice(initKwh);
+    setSelectedPreset(config.architecture.preset_id || 'house_2f');
+  }, [open, config, presetsList]);
 
   if (!open) return null;
 
@@ -123,6 +135,20 @@ export const SetupWizardModal: React.FC<{
       showToast(`Added ${trimmed}`, 'ok');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to add member', 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeMember = async (member: MemberItem) => {
+    setBusy(true);
+    try {
+      await apiJson(`/api/members/${encodeURIComponent(member.id)}`, 'DELETE', {});
+      const res = await apiFetch<{ members: MemberItem[] }>('/api/members', { cache: 'no-store' });
+      setMembers(res.members || []);
+      showToast(`Removed ${member.name}`, 'ok');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to remove member', 'bad');
     } finally {
       setBusy(false);
     }
@@ -271,7 +297,11 @@ export const SetupWizardModal: React.FC<{
                     className="mt-1 w-full rounded-xl border border-white/[0.09] bg-[#161921] px-3 py-2 text-[13px] text-[#F4F6F9]"
                   >
                     {presetsList.map(c => (
-                      <option key={c.code} value={c.code}>{c.name} ({c.currency} · °{c.temperature_unit})</option>
+                      <option key={c.code} value={c.code}>
+                        {c.code === 'CUSTOM'
+                          ? 'Custom Region (Set manually)'
+                          : `${c.name} (${c.currency_symbol}${c.kwh_price}/kWh · °${c.temperature_unit})`}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -342,6 +372,16 @@ export const SetupWizardModal: React.FC<{
                     <span className="h-2 w-2 rounded-full bg-[#38BDF8]" />
                     <span className="font-medium">{m.name}</span>
                     <span className="text-[10.5px] uppercase text-[#9097A6]">{m.role}</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void removeMember(m)}
+                      aria-label={`Remove ${m.name}`}
+                      title={`Remove ${m.name}`}
+                      className="ml-0.5 rounded-md p-0.5 text-[#9097A6] hover:bg-white/[0.08] hover:text-[#F87171] disabled:opacity-40 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -444,6 +484,11 @@ export const SetupWizardModal: React.FC<{
               <button
                 type="button"
                 onClick={() => {
+                  apiJson<HomeConfigResponse>('/api/home/config', 'PUT', {
+                    profile: { setup_completed: true },
+                  })
+                    .then(updated => onConfigUpdated(updated))
+                    .catch(() => { /* Best-effort completion before opening Integrations. */ });
                   onClose();
                   setActiveTab('system');
                   setSystemSubTab('integrations');

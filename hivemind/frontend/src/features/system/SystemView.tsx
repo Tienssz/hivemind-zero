@@ -617,7 +617,11 @@ export const SystemView: React.FC = () => {
                 className="rounded-lg border border-white/[0.09] bg-[#161921] px-2.5 py-1 text-[12px] text-[#F4F6F9]"
               >
                 {(homeConfig?.country_presets || COUNTRY_PRESETS).map(c => (
-                  <option key={c.code} value={c.code}>{c.name} ({c.currency_symbol} · °{c.temperature_unit})</option>
+                  <option key={c.code} value={c.code}>
+                    {c.code === 'CUSTOM'
+                      ? 'Custom Region (Set manually)'
+                      : `${c.name} (${c.currency_symbol}${c.kwh_price}/kWh · °${c.temperature_unit})`}
+                  </option>
                 ))}
               </select>
               <button
