@@ -57,7 +57,7 @@ Open **[`docs/getting-started.html`](docs/getting-started.html)** in any browser
   - **Sovereign Memory Vault & Local AI** (SQLite + hybrid embeddings + Ollama + MCP)
   - **Voice Engine (Piper or ElevenLabs)** (offline zero-cost CPU Piper TTS by default, or optional ElevenLabs Studio TTS)
   - **Production Ops & Self-Check** (atomic SQLite `.backup` + `PRAGMA quick_check`, incident ring buffer)
-- **`android/`** — Native Kotlin WebView companion app with LAN/Tailscale automatic failover, home-screen status widget, and SHA-256 self-updating APK flow.
+- **`android/`** — Native Kotlin WebView companion app with LAN/Tailscale automatic failover, home-screen status widget, and SHA-256 self-updating APK flow. *(iPhone / iOS works natively via Safari's "Add to Home Screen" mobile web app.)*
 
 ## License
 
