@@ -431,9 +431,15 @@ def generate_improvements_report(
                 except Exception:
                     pass
 
-    ai_configured = any(
+    ollama_discovered = False
+    try:
+        import router as _router
+        ollama_discovered = bool(_router._OLLAMA_DISCOVERED.get("url"))
+    except Exception:
+        pass
+    ai_configured = ollama_discovered or any(
         bool(os.environ.get(k, "").strip())
-        for k in ("OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "HA_TOKEN", "SUPERVISOR_TOKEN")
+        for k in ("OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OLLAMA_URL", "HA_TOKEN", "SUPERVISOR_TOKEN")
     )
     onboarding_cooldown = blank_slate and (not setup_completed or not ai_configured)
     host_backup_expected = bool(backups.get("present")) or not blank_slate

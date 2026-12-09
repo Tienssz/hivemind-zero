@@ -77,7 +77,7 @@ export const SystemView: React.FC = () => {
     });
   }, [unifi?.aps]);
 
-  const [authModal, setAuthModal] = useState<{ kind: 'oauth' | 'apikey' | 'ha' | 'tg'; provider: string } | null>(null);
+  const [authModal, setAuthModal] = useState<{ kind: 'oauth' | 'apikey' | 'ha' | 'tg' | 'ollama'; provider: string } | null>(null);
   const [authState, setAuthState] = useState<{ status?: string; auth_url?: string; user_code?: string; detail?: string }>({});
   const [authInput, setAuthInput] = useState('');
   const [authInput2, setAuthInput2] = useState('');
@@ -774,6 +774,43 @@ export const SystemView: React.FC = () => {
                   await refreshStatus(true);
                 } catch (err) {
                   showToast(err instanceof Error ? err.message : 'Save failed', 'bad');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F4F6F9] text-[#090A0D] text-[13px] font-medium cursor-pointer"
+            >
+              <Check className="w-4 h-4" />
+              <span>Save</span>
+            </button>
+          </div>
+        )}
+
+        {authModal?.kind === 'ollama' && (
+          <div className="space-y-3">
+            <input
+              value={authInput}
+              onChange={e => setAuthInput(e.target.value)}
+              placeholder="http://ollama:11434 or http://host.docker.internal:11434"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#161921] border border-white/[0.08] text-[13px] text-[#F4F6F9] outline-none"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await apiJson<{ ok: boolean; url: string; models?: string[]; error?: string | null }>(
+                    '/api/integrations/ollama',
+                    'POST',
+                    { url: authInput.trim() },
+                  );
+                  showToast(
+                    res.ok
+                      ? `Connected to Ollama at ${res.url}`
+                      : `Saved URL (${res.url}), not reachable yet`,
+                    res.ok ? 'ok' : 'warn',
+                  );
+                  setAuthModal(null);
+                  await refreshStatus(true);
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Failed to save Ollama URL', 'bad');
                 }
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F4F6F9] text-[#090A0D] text-[13px] font-medium cursor-pointer"

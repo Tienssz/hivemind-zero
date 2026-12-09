@@ -47,7 +47,7 @@ docker run -d --name hivemind -p 8000:8000 -v hivemind_data:/data ghcr.io/tienss
 
 **Optional Docker Compose Profiles** *(only pull what you want)*:
 - **Light / Hivemind only *(default)*:** `docker compose up -d`
-- **Add Local Ollama (~3.5 GB):** `docker compose --profile local-ai up -d` *(set `OLLAMA_URL=http://ollama:11434` in `.env`)*
+- **Add Local Ollama (~3.5 GB):** `docker compose --profile local-ai up -d` *(auto-discovered at `http://ollama:11434`; click **Pull `qwen2.5:3b`** under **System → Integrations → Local Ollama AI**)*
 - **Add Home Assistant + Matter *(Linux host network)*:** `docker compose --profile smarthome up -d`
 - **Everything together:** `docker compose --profile full up -d`
 

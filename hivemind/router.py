@@ -26,6 +26,61 @@ CHAT_MODEL = os.environ.get("CHAT_MODEL", "qwen2.5:3b")
 HOST_IP = os.environ.get("HIVEMIND_IP", "192.168.1.100")
 
 _VERSION_CACHE: dict[str, str] = {}
+_OLLAMA_DISCOVERED: dict[str, Any] = {"url": "", "ts": 0.0}
+_OLLAMA_CANDIDATES = (
+    "http://ollama:11434",
+    "http://127.0.0.1:11434",
+    "http://host.docker.internal:11434",
+)
+
+
+def reset_ollama_cache() -> None:
+    _OLLAMA_DISCOVERED["url"] = ""
+    _OLLAMA_DISCOVERED["ts"] = 0.0
+
+
+def get_ollama_url() -> str:
+    explicit = os.environ.get("OLLAMA_URL", "").strip().rstrip("/")
+    if explicit:
+        return explicit
+    discovered = str(_OLLAMA_DISCOVERED.get("url") or "").strip().rstrip("/")
+    if discovered:
+        return discovered
+    return OLLAMA_URL.rstrip("/")
+
+
+async def discover_ollama_url(
+    client: httpx.AsyncClient,
+    *,
+    blank_slate: bool = False,
+) -> tuple[str, bool, int | None, float, list[str], str]:
+    import time as _t
+
+    explicit = os.environ.get("OLLAMA_URL", "").strip().rstrip("/")
+    candidates = [get_ollama_url()] if (explicit or not blank_slate) else list(_OLLAMA_CANDIDATES)
+    last_err = ""
+    last_status: int | None = None
+    last_ms = 0.0
+    for base in candidates:
+        t0 = _t.perf_counter()
+        try:
+            r = await client.get(f"{base}/api/tags", follow_redirects=True)
+            ms = round((_t.perf_counter() - t0) * 1000, 1)
+            models: list[str] = []
+            if r.status_code == 200:
+                raw_models = r.json().get("models") or []
+                models = [m["name"] for m in raw_models if isinstance(m, dict) and "name" in m]
+            if r.status_code < 400:
+                if not explicit:
+                    _OLLAMA_DISCOVERED["url"] = base
+                    _OLLAMA_DISCOVERED["ts"] = _t.monotonic()
+                return base, True, r.status_code, ms, models, ""
+            last_status = r.status_code
+            last_ms = ms
+        except Exception as exc:
+            last_ms = round((_t.perf_counter() - t0) * 1000, 1)
+            last_err = str(exc)
+    return candidates[0], False, last_status, last_ms, [], last_err
 
 
 _HTTP_POOL = ClientPool()
@@ -257,7 +312,7 @@ async def classify_route(user_msg: str, recent_history: list[dict[str, str]], au
     try:
         async with _ollama_http(8.0) as client:
             r = await client.post(
-                f"{OLLAMA_URL}/api/chat",
+                f"{get_ollama_url()}/api/chat",
                 json={
                     "model": CHAT_MODEL,
                     "stream": False,
@@ -326,7 +381,7 @@ async def stream_local_ollama(messages: list[dict[str, str]]) -> AsyncIterator[s
     async with _ollama_http(90.0) as client:
         async with client.stream(
             "POST",
-            f"{OLLAMA_URL}/api/chat",
+            f"{get_ollama_url()}/api/chat",
             json={"model": CHAT_MODEL, "stream": True, "think": False, "messages": messages},
         ) as resp:
             if resp.status_code != 200:

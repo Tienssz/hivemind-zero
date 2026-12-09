@@ -223,7 +223,7 @@ export const SetupWizardModal: React.FC<{
   const defs = config?.preset_definitions || {};
   const haOk = Boolean(householdSummary?.home_assistant?.reachable);
   const unifiOk = Boolean(unifi?.connected);
-  const ollamaOk = Boolean((status?.local_models || []).length > 0);
+  const ollamaOk = Boolean(status?.ollama?.ok || (status?.ollama?.models || []).length > 0 || (status?.local_models || []).length > 0);
   const cloudAiOk = Boolean(Object.values(status?.layers?.layer2_status || {}).some(p => p?.ready));
 
   return (
@@ -471,7 +471,7 @@ export const SetupWizardModal: React.FC<{
                 {[
                   { name: 'Home Assistant', ok: haOk, detail: haOk ? `${householdSummary?.home_assistant?.entity_count ?? 0} entities` : 'Not configured' },
                   { name: 'Cloud AI (OpenAI / Gemini / Claude)', ok: cloudAiOk, detail: cloudAiOk ? 'API Key Ready' : 'Optional · Integrations' },
-                  { name: 'Ollama Local AI', ok: ollamaOk, detail: ollamaOk ? `${status?.local_models?.length ?? 0} models` : 'Optional' },
+                  { name: 'Ollama Local AI', ok: ollamaOk, detail: ollamaOk ? ((status?.ollama?.models?.length ?? status?.local_models?.length ?? 0) > 0 ? `${status?.ollama?.models?.length ?? status?.local_models?.length ?? 0} models` : 'Connected · Pull model') : 'Optional' },
                   ...(unifiOk ? [{ name: 'UniFi Network', ok: true, detail: `${unifi?.aps?.length ?? 0} APs online` }] : []),
                 ].map(item => (
                   <div key={item.name} className="rounded-xl border border-white/[0.07] bg-[#161921] p-3">

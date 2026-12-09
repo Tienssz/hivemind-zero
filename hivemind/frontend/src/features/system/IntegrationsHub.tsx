@@ -138,7 +138,7 @@ export const IntegrationsHub: React.FC<{
   tsLabel: string;
   l2: Record<string, Layer2Provider | undefined>;
   startOAuth: (provider: string) => Promise<void>;
-  onOpenAuthModal: (modal: { kind: 'oauth' | 'apikey' | 'ha' | 'tg'; provider: string }) => void;
+  onOpenAuthModal: (modal: { kind: 'oauth' | 'apikey' | 'ha' | 'tg' | 'ollama'; provider: string }) => void;
   showToast: (msg: string, tone: 'ok' | 'warn' | 'bad' | 'info') => void;
 }> = ({
   status,
@@ -153,7 +153,7 @@ export const IntegrationsHub: React.FC<{
   onOpenAuthModal,
   showToast,
 }) => {
-  const { homeConfig } = useHivemind();
+  const { homeConfig, refreshStatus } = useHivemind();
   const blankSlate = Boolean(homeConfig?.blank_slate_mode);
   const voiceSvcOk = Boolean(status?.services?.some(s => s.name === 'Voice Engine' && s.ok));
   const [members, setMembers] = useState<HouseholdMember[]>([]);
@@ -669,6 +669,68 @@ export const IntegrationsHub: React.FC<{
             );
           })}
         </div>
+
+        {/* Local Ollama AI card */}
+        {(() => {
+          const ollamaOk = Boolean(status?.ollama?.ok);
+          const ollamaModels = status?.ollama?.models || [];
+          const ollamaUrl = status?.ollama?.url || '';
+          const pullModel = async () => {
+            setBusyKey('ollama-pull');
+            try {
+              const res = await apiJson<{ ok: boolean; model: string }>('/api/integrations/ollama/pull', 'POST', {});
+              showToast(`Pulled ${res.model} for local AI`, 'ok');
+              await refreshStatus(true);
+            } catch (err) {
+              showToast(err instanceof Error ? err.message : 'Failed to pull model', 'bad');
+            } finally {
+              setBusyKey(null);
+            }
+          };
+          return (
+            <div className="rounded-2xl bg-[#101217] border border-white/[0.07] p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2.5">
+                  <h3 className="text-[14px] font-semibold text-[#F4F6F9]">Local Ollama AI</h3>
+                  <StatusDot
+                    ok={ollamaOk && ollamaModels.length > 0}
+                    label={
+                      ollamaOk && ollamaModels.length > 0
+                        ? `Online · ${ollamaModels.length} model${ollamaModels.length === 1 ? '' : 's'}`
+                        : ollamaOk
+                          ? 'Connected · Pull model'
+                          : 'Not connected'
+                    }
+                  />
+                </div>
+                <p className="text-[12px] text-[#9097A6]">
+                  {ollamaOk
+                    ? `${ollamaUrl || 'http://ollama:11434'} · ${ollamaModels.length ? ollamaModels.slice(0, 4).join(', ') : 'No local models downloaded yet'}`
+                    : 'Run docker compose --profile local-ai up -d or connect an external Ollama URL'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {ollamaOk && ollamaModels.length === 0 && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busyKey)}
+                    onClick={() => void pullModel()}
+                    className={primaryBtn}
+                  >
+                    {busyKey === 'ollama-pull' ? 'Pulling qwen2.5:3b…' : 'Pull qwen2.5:3b'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenAuthModal({ kind: 'ollama', provider: 'Ollama Local AI' })}
+                  className={btn}
+                >
+                  Configure URL
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* TIER 2: FAMILY MEMBERS & PERSONAL INTEGRATIONS */}

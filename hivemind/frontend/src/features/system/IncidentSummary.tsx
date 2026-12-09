@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../lib/api';
 import { incidentCode } from '../../lib/incidents';
 
-type Incident = {code:string; message:string; count:number; last_seen:string};
+type Incident = {code:string; message:string; route?:string; count:number; last_seen:string};
 const headers = {'X-Hivemind':'1'};
 
 export function IncidentSummary() {
@@ -50,7 +50,14 @@ export function IncidentSummary() {
             {items.map(item => (
               <li key={item.code} className="flex flex-wrap justify-between gap-2 py-2">
                 <div className="min-w-0 text-sm text-[#F4F6F9]">
-                  <p className="break-words">{item.code}: {item.message}</p>
+                  <p className="flex flex-wrap items-center gap-2 break-words">
+                    <span>{item.code}: {item.message}</span>
+                    {item.route && (
+                      <code className="rounded bg-[#161921] px-1.5 py-0.5 text-[11px] text-[#9097A6]">
+                        {item.route}
+                      </code>
+                    )}
+                  </p>
                   <p className="mt-1 text-xs text-[#9097A6]">
                     {item.count} {item.count===1?'occurrence':'occurrences'} · <time dateTime={item.last_seen}>{new Date(item.last_seen).toLocaleString()}</time>
                   </p>

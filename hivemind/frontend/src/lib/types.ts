@@ -64,6 +64,12 @@ export interface SystemStatus {
     ready?: boolean;
     ip?: string;
   };
+  ollama?: {
+    url?: string;
+    ok?: boolean;
+    models?: string[];
+    loaded?: Array<Record<string, unknown>>;
+  };
   local_models?: Array<{ name: string; size_gb: number }>;
   running_models?: string[];
 }

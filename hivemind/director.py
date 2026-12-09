@@ -449,21 +449,20 @@ async def _fetch_json(client: httpx.AsyncClient, url: str, key: str, default: An
     return default
 
 
-async def _probe_ollama_tags(client: httpx.AsyncClient) -> tuple[dict[str, Any], list[str]]:
-    url = f"{OLLAMA_URL}/api/tags"
-    link = f"http://{HOST_IP}:11434/api/tags"
-    t0 = time.perf_counter()
-    try:
-        r = await client.get(url, follow_redirects=True)
-        ms = round((time.perf_counter() - t0) * 1000, 1)
-        models: list[str] = []
-        if r.status_code == 200:
-            raw_models = r.json().get("models") or []
-            models = [m["name"] for m in raw_models if isinstance(m, dict) and "name" in m]
-        probe = {"name": "Ollama", "ok": r.status_code < 400, "status_code": r.status_code, "latency_ms": ms, "url": link}
-        return probe, models
-    except Exception as exc:
-        return {"name": "Ollama", "ok": False, "status_code": None, "error": str(exc), "url": link}, []
+async def _probe_ollama_tags(client: httpx.AsyncClient) -> tuple[dict[str, Any], list[str], str]:
+    blank_slate = home_builder._blank_slate_env()
+    active_url, ok, status_code, ms, models, err = await router.discover_ollama_url(client, blank_slate=blank_slate)
+    link = f"{active_url}/api/tags" if blank_slate else f"http://{HOST_IP}:11434/api/tags"
+    probe: dict[str, Any] = {
+        "name": "Ollama",
+        "ok": ok,
+        "status_code": status_code,
+        "latency_ms": ms,
+        "url": link,
+    }
+    if err and not ok:
+        probe["error"] = err
+    return probe, models, active_url
 
 
 def _get_primary_ssid_sync() -> str:
@@ -520,7 +519,7 @@ async def _collect_status() -> dict[str, Any]:
             _probe_http(client, "Dockge", "http://127.0.0.1:5001", f"http://{HOST_IP}:5001"),
             _probe_http(client, "go2rtc", f"{GO2RTC_URL}/api", f"http://{HOST_IP}:1984"),
             _probe_https_local("UniFi Network", "https://127.0.0.1:8443/status", f"https://{HOST_IP}:8443"),
-            _fetch_json(client, f"{OLLAMA_URL}/api/ps", "models", []),
+            _fetch_json(client, f"{router.get_ollama_url()}/api/ps", "models", []),
             _fetch_json(client, f"{VAULT_URL}/api/stats", "", {}),
             asyncio.to_thread(_read_gpu),
             asyncio.to_thread(_read_docker),
@@ -532,7 +531,7 @@ async def _collect_status() -> dict[str, Any]:
 
     vault_probe = results[0]
     voice_probe = results[1]
-    ollama_probe, ollama_models = results[2]
+    ollama_probe, ollama_models, active_ollama_url = results[2]
     cinemind_probe = results[3]
     ha_probe = results[4]
     dockge_probe = results[5]
@@ -583,7 +582,7 @@ async def _collect_status() -> dict[str, Any]:
         },
         "services": probes,
         "docker": docker_info,
-        "ollama": {"loaded": ollama_ps, "models": ollama_models},
+        "ollama": {"loaded": ollama_ps, "models": ollama_models, "url": active_ollama_url, "ok": bool(ollama_probe.get("ok"))},
         "vault": vault_stats,
         "tailscale": ts_info,
     }
@@ -621,7 +620,7 @@ async def run_heartbeat_pulse(kind: str = "pulse", custom_note: str | None = Non
         try:
             async with httpx.AsyncClient(timeout=25.0) as client:
                 r = await client.post(
-                    f"{OLLAMA_URL}/api/chat",
+                    f"{router.get_ollama_url()}/api/chat",
                     json={"model": CHAT_MODEL, "stream": False, "think": False, "messages": [{"role": "user", "content": prompt}]},
                 )
                 if r.status_code == 200:
@@ -788,7 +787,7 @@ async def run_sleep_consolidation() -> dict[str, Any]:
             )
             try:
                 r = await client.post(
-                    f"{OLLAMA_URL}/api/chat",
+                    f"{router.get_ollama_url()}/api/chat",
                     json={"model": CHAT_MODEL, "stream": False, "think": False, "format": "json", "messages": [{"role": "user", "content": prompt}]},
                 )
                 if r.status_code == 200:
@@ -864,7 +863,7 @@ async def run_sleep_consolidation() -> dict[str, Any]:
                         + mem_lines
                     )
                     gr = await client.post(
-                        f"{OLLAMA_URL}/api/chat",
+                        f"{router.get_ollama_url()}/api/chat",
                         json={"model": CHAT_MODEL, "stream": False, "think": False, "format": "json", "messages": [{"role": "user", "content": v_prompt}]},
                     )
                     if gr.status_code == 200:
@@ -1926,7 +1925,7 @@ async def api_vision(
     t0 = time.perf_counter()
     async with httpx.AsyncClient(timeout=60.0) as client:
         r = await client.post(
-            f"{OLLAMA_URL}/api/chat",
+            f"{router.get_ollama_url()}/api/chat",
             json={"model": VISION_MODEL, "stream": False, "messages": [{"role": "user", "content": prompt.strip(), "images": [b64]}]},
         )
         if r.status_code != 200:
@@ -1974,7 +1973,7 @@ async def api_ingest_takeaway(payload: TakeawayRequest) -> dict[str, Any]:
     saved = []
     async with httpx.AsyncClient(timeout=40.0) as client:
         r = await client.post(
-            f"{OLLAMA_URL}/api/chat",
+            f"{router.get_ollama_url()}/api/chat",
             json={"model": CHAT_MODEL, "stream": False, "think": False, "format": "json", "messages": [{"role": "user", "content": prompt}]},
         )
         items = []
@@ -2585,6 +2584,58 @@ async def api_integrations_ha(req: HaTokenReq):
     return await household.get_ha_status()
 
 
+class OllamaConfigReq(BaseModel):
+    url: str = Field(..., min_length=7)
+
+
+class OllamaPullReq(BaseModel):
+    model: str = ""
+
+
+@app.post("/api/integrations/ollama")
+async def api_integrations_ollama(req: OllamaConfigReq):
+    clean_url = req.url.strip().rstrip("/")
+    if not (clean_url.startswith("http://") or clean_url.startswith("https://")):
+        raise HTTPException(status_code=400, detail="Ollama URL must start with http:// or https://")
+    try:
+        auth_manager.save_secret("OLLAMA_URL", clean_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    router.reset_ollama_cache()
+    _invalidate_status_cache()
+    async with httpx.AsyncClient(timeout=3.0) as client:
+        active_url, ok, _sc, _ms, models, err = await router.discover_ollama_url(client, blank_slate=False)
+    return {
+        "ok": ok,
+        "url": active_url,
+        "models": models,
+        "chat_model": CHAT_MODEL,
+        "error": err or None,
+    }
+
+
+@app.post("/api/integrations/ollama/pull")
+async def api_integrations_ollama_pull(req: OllamaPullReq):
+    model = (req.model or CHAT_MODEL).strip() or CHAT_MODEL
+    if not re.fullmatch(r"[A-Za-z0-9._:/-]{2,80}", model):
+        raise HTTPException(status_code=400, detail="Invalid Ollama model name")
+    base = router.get_ollama_url()
+    try:
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            r = await client.post(f"{base}/api/pull", json={"name": model, "stream": False})
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Ollama unreachable at {base}: {exc}") from None
+    if r.status_code >= 400:
+        raise HTTPException(status_code=502, detail=f"Ollama pull failed ({r.status_code}): {r.text[:200]}")
+    _invalidate_status_cache()
+    data = {}
+    try:
+        data = r.json()
+    except Exception:
+        data = {}
+    return {"ok": True, "model": model, "url": base, "status": data.get("status", "success")}
+
+
 class VoiceConfigReq(BaseModel):
     provider: str = "piper"
     api_key: str = ""
@@ -2633,6 +2684,9 @@ async def api_integrations_clear(req: ClearIntegrationReq):
         household._TG_BOT_USERNAME = None
     elif kind == "voice":
         voice_tts.clear_elevenlabs()
+    elif kind == "ollama":
+        auth_manager.delete_secret("OLLAMA_URL")
+        router.reset_ollama_cache()
     else:
         raise HTTPException(status_code=400, detail="Unknown integration")
     _invalidate_status_cache()

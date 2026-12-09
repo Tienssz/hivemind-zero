@@ -421,7 +421,7 @@ async def _ollama_extract_proposal(msg: str, speaker: str, hue: dict[str, Any] |
     try:
         async with httpx.AsyncClient(timeout=4.0) as client:
             r = await client.post(
-                f"{OLLAMA_URL}/api/chat",
+                f"{__import__('router').get_ollama_url()}/api/chat",
                 json={
                     "model": CHAT_MODEL,
                     "stream": False,
