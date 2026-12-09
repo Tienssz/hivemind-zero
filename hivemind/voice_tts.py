@@ -57,6 +57,18 @@ VALID_PROVIDERS = {"piper", "elevenlabs"}
 _PIPER_CACHE_LOCK = threading.Lock()
 _PIPER_VOICE_CACHE: dict[str, Any] = {}
 _PIPER_PULL_LOCK: asyncio.Lock | None = None
+_PIPER_PULL_PROGRESS: dict[str, Any] = {
+    "active": False,
+    "voice": "",
+    "downloaded_bytes": 0,
+    "total_bytes": 0,
+    "percent": 0,
+    "status": "idle",
+}
+
+
+def get_piper_pull_progress() -> dict[str, Any]:
+    return dict(_PIPER_PULL_PROGRESS)
 
 
 class VoiceTTSError(RuntimeError):
@@ -271,16 +283,42 @@ def _synthesize_piper_embedded_sync(text: str, voice_id: str) -> bytes:
         raise VoiceTTSError(502, f"Embedded Piper TTS failed: {exc}") from exc
 
 
-async def _download_to_temp(client: httpx.AsyncClient, url: str, tmp_path: Path) -> int:
+async def _download_to_temp(
+    client: httpx.AsyncClient,
+    url: str,
+    tmp_path: Path,
+    *,
+    progress_voice: str = "",
+    fallback_total: int = 0,
+    track_progress: bool = False,
+) -> int:
     total = 0
     async with client.stream("GET", url) as resp:
         if resp.status_code >= 400:
             raise VoiceTTSError(502, f"Failed to download Piper asset (HTTP {resp.status_code}).")
+        header_len = resp.headers.get("content-length")
+        expected = int(header_len) if header_len and header_len.isdigit() and int(header_len) > 0 else fallback_total
+        if track_progress:
+            _PIPER_PULL_PROGRESS.update({
+                "active": True,
+                "voice": progress_voice,
+                "downloaded_bytes": 0,
+                "total_bytes": expected,
+                "percent": 0,
+                "status": "downloading",
+            })
         with tmp_path.open("wb") as fh:
             async for chunk in resp.aiter_bytes(chunk_size=131072):
                 if chunk:
                     fh.write(chunk)
                     total += len(chunk)
+                    if track_progress:
+                        pct = min(99, int((total * 100) / expected)) if expected > 0 else 0
+                        _PIPER_PULL_PROGRESS.update({
+                            "downloaded_bytes": total,
+                            "total_bytes": expected,
+                            "percent": pct,
+                        })
     return total
 
 
@@ -298,7 +336,16 @@ async def pull_piper_voice(voice_id: str = DEFAULT_PIPER_VOICE) -> dict[str, Any
     onnx_tmp = models_dir / f".{vid}.onnx.tmp"
     cfg_tmp = models_dir / f".{vid}.onnx.json.tmp"
 
+    est_bytes = int(meta.get("size_mb", 63)) * 1024 * 1024
     async with _get_pull_lock():
+        _PIPER_PULL_PROGRESS.update({
+            "active": True,
+            "voice": vid,
+            "downloaded_bytes": 0,
+            "total_bytes": est_bytes,
+            "percent": 0,
+            "status": "starting",
+        })
         try:
             timeout = httpx.Timeout(connect=15.0, read=180.0, write=30.0, pool=15.0)
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
@@ -307,14 +354,35 @@ async def pull_piper_voice(voice_id: str = DEFAULT_PIPER_VOICE) -> dict[str, Any
                     json.loads(cfg_tmp.read_text(encoding="utf-8"))
                 except Exception as exc:
                     raise VoiceTTSError(502, f"Downloaded Piper voice config was invalid JSON: {exc}") from exc
-                onnx_bytes = await _download_to_temp(client, meta["onnx_url"], onnx_tmp)
+                onnx_bytes = await _download_to_temp(
+                    client,
+                    meta["onnx_url"],
+                    onnx_tmp,
+                    progress_voice=vid,
+                    fallback_total=est_bytes,
+                    track_progress=True,
+                )
                 if onnx_bytes <= 0:
                     raise VoiceTTSError(502, "Downloaded Piper voice model was empty.")
             os.replace(cfg_tmp, cfg_path)
             os.replace(onnx_tmp, onnx_path)
+            _PIPER_PULL_PROGRESS.update({
+                "active": False,
+                "voice": vid,
+                "downloaded_bytes": onnx_bytes,
+                "total_bytes": onnx_bytes,
+                "percent": 100,
+                "status": "complete",
+            })
         except httpx.HTTPError as exc:
+            _PIPER_PULL_PROGRESS.update({"active": False, "status": "error"})
             raise VoiceTTSError(502, f"Piper download failed: {exc}") from exc
+        except Exception:
+            _PIPER_PULL_PROGRESS.update({"active": False, "status": "error"})
+            raise
         finally:
+            if _PIPER_PULL_PROGRESS.get("active"):
+                _PIPER_PULL_PROGRESS["active"] = False
             for p in (onnx_tmp, cfg_tmp):
                 if p.exists():
                     try:

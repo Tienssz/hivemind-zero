@@ -46,6 +46,7 @@ import scene_studio_routes
 import tools
 import unifi_bridge
 import voice_tts
+import weather
 from incidents import IncidentMiddleware, IncidentStore
 from portal_safety import PortalRequestGuard, managed_markdown, portal_asset, stream_metadata
 from status_snapshot import StatusSnapshot
@@ -1017,14 +1018,65 @@ def _get_automation_store():
 
 async def _automation_allowed():
     if AUTOMATION_AUTO_ENTITIES:
-        return await household.get_automation_allowed_entities()
+        allowed = await household.get_automation_allowed_entities()
+        return frozenset(allowed) | {"sun.sun", "sensor.hivemind_outside_temp"}
     return AUTOMATION_ALLOWED
 
 
 async def _automation_entities():
     if AUTOMATION_AUTO_ENTITIES:
-        return await household.get_automation_entities()
+        items = list(await household.get_automation_entities())
+        seen_ids = {str(item.get("entity_id") or "") for item in items}
+        need_sun = "sun.sun" not in seen_ids
+        need_temp = "sensor.hivemind_outside_temp" not in seen_ids
+        if need_sun or need_temp:
+            profile = _home_config_store.get_config().get("profile") or {}
+            snap = await weather.fetch_weather(profile)
+            sun_state = str(snap.get("sun_state") or "above_horizon")
+            today = snap.get("today") or {}
+            if need_sun:
+                sr = today.get("sunrise")
+                ss = today.get("sunset")
+                sub = (
+                    f"{'Above horizon' if sun_state == 'above_horizon' else 'Below horizon'}"
+                    + (f" · Sunrise {sr}" if sun_state != "above_horizon" and sr else "")
+                    + (f" · Sunset {ss}" if sun_state == "above_horizon" and ss else "")
+                    + " (Built-in Weather)"
+                )
+                items.append({
+                    "entity_id": "sun.sun",
+                    "name": "Sun (Built-in Weather)",
+                    "domain": "sun",
+                    "group": "Sun",
+                    "source": "hivemind_weather",
+                    "subtitle": sub,
+                    "state": sun_state,
+                })
+            if need_temp and snap.get("temperature_c") is not None:
+                t_c = float(snap["temperature_c"])
+                items.append({
+                    "entity_id": "sensor.hivemind_outside_temp",
+                    "name": f"Outside Temperature ({snap.get('location_name') or 'Weather'})",
+                    "domain": "sensor",
+                    "group": "Sensors",
+                    "source": "hivemind_weather",
+                    "unit": "°C",
+                    "subtitle": f"{t_c:.1f}°C · {snap.get('condition') or 'Weather'}",
+                    "state": str(t_c),
+                })
+        return items
     return automation_runtime.entity_catalog(AUTOMATION_ALLOWED)
+
+
+async def _automation_presence_with_weather(entities: set[str]) -> dict[str, str]:
+    states = await household.automation_presence(entities)
+    if "sun.sun" in entities and "sun.sun" not in states or "sensor.hivemind_outside_temp" in entities and "sensor.hivemind_outside_temp" not in states:
+        profile = _home_config_store.get_config().get("profile") or {}
+        w_states = await weather.get_automation_weather_states(profile)
+        for key in ("sun.sun", "sensor.hivemind_outside_temp"):
+            if key in entities and key not in states and key in w_states:
+                states[key] = w_states[key]
+    return states
 
 
 async def _apply_automation_action(action):
@@ -1052,7 +1104,7 @@ async def lifespan(_app: FastAPI):
                 logging.getLogger(__name__).error("Automation runner disabled because its dedicated database is unavailable.")
             else:
                 runner = automation_runtime.Runner(
-                    automation_store, _automation_allowed, household.automation_presence, _apply_automation_action)
+                    automation_store, _automation_allowed, _automation_presence_with_weather, _apply_automation_action)
                 tasks.append(asyncio.create_task(automation_runtime.serve(
                     runner, AUTOMATION_DB_PATH.with_suffix(".runner.lock"))))
         try:
@@ -2633,26 +2685,83 @@ async def api_integrations_ollama(req: OllamaConfigReq):
     }
 
 
+_OLLAMA_PULL_PROGRESS: dict[str, Any] = {
+    "active": False,
+    "model": "",
+    "completed": 0,
+    "total": 0,
+    "percent": 0,
+    "status": "idle",
+}
+
+
+@app.get("/api/integrations/ollama/pull/status")
+async def api_integrations_ollama_pull_status():
+    return dict(_OLLAMA_PULL_PROGRESS)
+
+
 @app.post("/api/integrations/ollama/pull")
 async def api_integrations_ollama_pull(req: OllamaPullReq):
     model = (req.model or CHAT_MODEL).strip() or CHAT_MODEL
     if not re.fullmatch(r"[A-Za-z0-9._:/-]{2,80}", model):
         raise HTTPException(status_code=400, detail="Invalid Ollama model name")
     base = router.get_ollama_url()
+    _OLLAMA_PULL_PROGRESS.update({
+        "active": True,
+        "model": model,
+        "completed": 0,
+        "total": 0,
+        "percent": 0,
+        "status": "starting",
+    })
+    last_status = "success"
     try:
-        async with httpx.AsyncClient(timeout=300.0) as client:
-            r = await client.post(f"{base}/api/pull", json={"name": model, "stream": False})
+        timeout = httpx.Timeout(connect=10.0, read=600.0, write=30.0, pool=10.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", f"{base}/api/pull", json={"name": model, "stream": True}) as r:
+                if r.status_code >= 400:
+                    body = await r.aread()
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Ollama pull failed ({r.status_code}): {body.decode('utf-8', errors='replace')[:200]}",
+                    )
+                async for line in r.aiter_lines():
+                    raw_line = (line or "").strip()
+                    if not raw_line:
+                        continue
+                    try:
+                        chunk = json.loads(raw_line)
+                    except Exception:
+                        continue
+                    if chunk.get("error"):
+                        raise HTTPException(status_code=502, detail=f"Ollama pull failed: {chunk['error']}")
+                    st = str(chunk.get("status") or "downloading")
+                    last_status = st
+                    comp = int(chunk.get("completed") or 0)
+                    tot = int(chunk.get("total") or 0)
+                    if tot > 0:
+                        pct = min(99, int((comp * 100) / tot))
+                    elif st == "success":
+                        pct = 100
+                    else:
+                        pct = int(_OLLAMA_PULL_PROGRESS.get("percent") or 0)
+                    _OLLAMA_PULL_PROGRESS.update({
+                        "completed": comp,
+                        "total": tot,
+                        "percent": pct,
+                        "status": st,
+                    })
+    except HTTPException:
+        _OLLAMA_PULL_PROGRESS.update({"active": False, "status": "error"})
+        raise
     except httpx.HTTPError as exc:
+        _OLLAMA_PULL_PROGRESS.update({"active": False, "status": "error"})
         raise HTTPException(status_code=502, detail=f"Ollama unreachable at {base}: {exc}") from None
-    if r.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"Ollama pull failed ({r.status_code}): {r.text[:200]}")
+    finally:
+        _OLLAMA_PULL_PROGRESS["active"] = False
+    _OLLAMA_PULL_PROGRESS.update({"percent": 100, "status": last_status})
     _invalidate_status_cache()
-    data = {}
-    try:
-        data = r.json()
-    except Exception:
-        data = {}
-    return {"ok": True, "model": model, "url": base, "status": data.get("status", "success")}
+    return {"ok": True, "model": model, "url": base, "status": last_status}
 
 
 class VoiceConfigReq(BaseModel):
@@ -2681,6 +2790,22 @@ async def api_integrations_voice(req: VoiceConfigReq):
         raise HTTPException(status_code=400, detail=str(exc)) from None
     _invalidate_status_cache()
     return res
+
+
+@app.get("/api/integrations/voice/pull-piper/status")
+async def api_integrations_voice_pull_piper_status():
+    return voice_tts.get_piper_pull_progress()
+
+
+@app.get("/api/weather")
+async def api_weather(fresh: bool = False):
+    profile = _home_config_store.get_config().get("profile") or {}
+    return await weather.fetch_weather(profile, force=fresh)
+
+
+@app.get("/api/weather/geocode")
+async def api_weather_geocode(q: str = ""):
+    return {"results": await weather.geocode_city(q)}
 
 
 @app.post("/api/integrations/voice/pull-piper")

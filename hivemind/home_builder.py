@@ -347,6 +347,33 @@ def validate_profile(profile: dict[str, Any], existing: dict[str, Any]) -> dict[
         if not (0.0 <= price <= 1000.0):
             raise ValueError("Energy rate must be between 0 and 1000.")
         merged["kwh_price"] = price
+    if "location_name" in profile:
+        loc = str(profile.get("location_name") or "").strip()[:80]
+        merged["location_name"] = loc
+    if "latitude" in profile:
+        lat_raw = profile.get("latitude")
+        if lat_raw is None or lat_raw == "":
+            merged["latitude"] = None
+        else:
+            try:
+                lat_val = round(float(lat_raw), 4)
+            except (TypeError, ValueError):
+                raise ValueError("Latitude must be numeric.") from None
+            if not (-90.0 <= lat_val <= 90.0):
+                raise ValueError("Latitude must be between -90 and 90.")
+            merged["latitude"] = lat_val
+    if "longitude" in profile:
+        lon_raw = profile.get("longitude")
+        if lon_raw is None or lon_raw == "":
+            merged["longitude"] = None
+        else:
+            try:
+                lon_val = round(float(lon_raw), 4)
+            except (TypeError, ValueError):
+                raise ValueError("Longitude must be numeric.") from None
+            if not (-180.0 <= lon_val <= 180.0):
+                raise ValueError("Longitude must be between -180 and 180.")
+            merged["longitude"] = lon_val
     if "setup_completed" in profile:
         merged["setup_completed"] = bool(profile["setup_completed"])
     if "preset_id" in profile:

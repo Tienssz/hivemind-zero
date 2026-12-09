@@ -363,6 +363,9 @@ export interface CountryPreset {
 export interface HomeProfile {
   home_name: string;
   country?: string;
+  location_name?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   timezone: string;
   currency: string;
   currency_symbol?: string;
@@ -421,4 +424,37 @@ export interface BlankSlateStatus {
   exists: boolean;
   commit: string;
   last_export: BlankSlateExportResult | null;
+}
+
+export interface WeatherDay {
+  sunrise?: string;
+  sunset?: string;
+  sunrise_iso?: string | null;
+  sunset_iso?: string | null;
+  high_c?: number | null;
+  low_c?: number | null;
+  precip_prob?: number | null;
+}
+
+export interface WeatherSnapshot {
+  available: boolean;
+  source: string;
+  location_name: string;
+  location_is_default: boolean;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  temperature_c: number | null;
+  apparent_temperature_c?: number | null;
+  humidity_pct?: number | null;
+  wind_kmh?: number | null;
+  weather_code?: number | null;
+  condition: string;
+  icon: string;
+  is_day: boolean;
+  sun_state: 'above_horizon' | 'below_horizon';
+  today?: WeatherDay;
+  tomorrow?: WeatherDay;
+  fetched_at?: string;
+  error?: string;
 }

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Brain, Command, Download, HeartPulse, Home, MessageSquare, Moon, Search, Settings, Workflow, X } from 'lucide-react';
-import { apiJson } from './lib/api';
+import { apiFetch, apiJson } from './lib/api';
 import { HivemindProvider, useHivemind } from './lib/store';
 import type { NavTab } from './lib/types';
 import { TriadMark } from './components/TriadMark';
@@ -110,18 +110,31 @@ const Shell: React.FC = () => {
 
   const [dismissedOllamaPrompt, setDismissedOllamaPrompt] = React.useState(false);
   const [pullingOllama, setPullingOllama] = React.useState(false);
+  const [ollamaPullPct, setOllamaPullPct] = React.useState<number | null>(null);
   const needsOllamaModel = Boolean(status?.ollama?.ok) && (status?.ollama?.models || []).length === 0 && !dismissedOllamaPrompt;
 
   const pullOllamaModel = async () => {
     setPullingOllama(true);
+    setOllamaPullPct(0);
+    const poll = window.setInterval(async () => {
+      try {
+        const p = await apiFetch<{ active: boolean; percent: number }>('/api/integrations/ollama/pull/status', { cache: 'no-store' });
+        if (typeof p.percent === 'number') setOllamaPullPct(p.percent);
+      } catch {
+        // ignore transient poll errors while pulling
+      }
+    }, 500);
     try {
       const res = await apiJson<{ ok: boolean; model: string }>('/api/integrations/ollama/pull', 'POST', {});
+      setOllamaPullPct(100);
       showToast(`Pulled ${res.model} for offline AI chat`, 'ok');
       await refreshStatus(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to pull model', 'bad');
     } finally {
+      window.clearInterval(poll);
       setPullingOllama(false);
+      setOllamaPullPct(null);
     }
   };
 
@@ -249,7 +262,7 @@ const Shell: React.FC = () => {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8] px-3.5 py-1.5 text-[12px] font-semibold text-[#090A0D] hover:bg-[#7DD3FC] disabled:opacity-55 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{pullingOllama ? 'Pulling qwen2.5:3b… (~1–2 min)' : 'Pull qwen2.5:3b'}</span>
+                  <span>{pullingOllama ? `Downloading qwen2.5:3b… ${ollamaPullPct ?? 0}%` : 'Pull qwen2.5:3b'}</span>
                 </button>
                 <button
                   type="button"

@@ -168,7 +168,9 @@ export const IntegrationsHub: React.FC<{
 }) => {
   const { homeConfig, refreshStatus } = useHivemind();
   const blankSlate = Boolean(homeConfig?.blank_slate_mode);
-  const voiceSvcOk = Boolean(status?.services?.some(s => s.name === 'Voice Engine' && s.ok));
+  const voiceSvc = status?.services?.find(s => s.name === 'Voice Engine');
+  const voiceSvcOk = Boolean(voiceSvc?.ok);
+  const piperSidecarOk = Boolean(voiceSvc?.ok && voiceSvc?.url);
   const [members, setMembers] = useState<HouseholdMember[]>([]);
   const [providers, setProviders] = useState<ProviderSpec[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
@@ -183,6 +185,8 @@ export const IntegrationsHub: React.FC<{
   const [vVoiceId, setVVoiceId] = useState('JBFqnCBsd6RMkjVDRZzb');
   const [vModelId, setVModelId] = useState('eleven_flash_v2_5');
   const [vPiperVoice, setVPiperVoice] = useState('en_US-lessac-medium');
+  const [piperPullPct, setPiperPullPct] = useState<number | null>(null);
+  const [ollamaPullPct, setOllamaPullPct] = useState<number | null>(null);
   const piperReady = voiceSvcOk || Boolean(voiceSettings?.piper_embedded_ready);
 
   // Add/Edit Member Sheet
@@ -246,10 +250,20 @@ export const IntegrationsHub: React.FC<{
   const pullPiperVoice = async (voiceId?: string) => {
     const targetVoice = voiceId || vPiperVoice || voiceSettings?.piper_voice || 'en_US-lessac-medium';
     setBusyKey('voice-pull-piper');
+    setPiperPullPct(0);
+    const poll = window.setInterval(async () => {
+      try {
+        const p = await apiFetch<{ active: boolean; percent: number }>('/api/integrations/voice/pull-piper/status', { cache: 'no-store' });
+        if (typeof p.percent === 'number') setPiperPullPct(p.percent);
+      } catch {
+        // ignore transient poll errors while pulling
+      }
+    }, 450);
     try {
       const data = await apiJson<VoiceSettingsState>('/api/integrations/voice/pull-piper', 'POST', {
         voice: targetVoice,
       });
+      setPiperPullPct(100);
       setVoiceSettings(data);
       if (data.piper_voice) setVPiperVoice(data.piper_voice);
       await refreshStatus(true);
@@ -257,7 +271,9 @@ export const IntegrationsHub: React.FC<{
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to download Piper voice', 'bad');
     } finally {
+      window.clearInterval(poll);
       setBusyKey(null);
+      setPiperPullPct(null);
     }
   };
 
@@ -673,7 +689,7 @@ export const IntegrationsHub: React.FC<{
                   className={primaryBtn}
                 >
                   <Download className="w-3.5 h-3.5" />
-                  {busyKey === 'voice-pull-piper' ? 'Downloading (~63 MB)…' : 'Pull Piper Voice (~63 MB)'}
+                  {busyKey === 'voice-pull-piper' ? `Downloading… ${piperPullPct ?? 0}%` : 'Pull Piper Voice (~63 MB)'}
                 </button>
               )}
               <button type="button" onClick={openVoiceModal} className={btn}>
@@ -726,14 +742,26 @@ export const IntegrationsHub: React.FC<{
           const ollamaUrl = status?.ollama?.url || '';
           const pullModel = async () => {
             setBusyKey('ollama-pull');
+            setOllamaPullPct(0);
+            const poll = window.setInterval(async () => {
+              try {
+                const p = await apiFetch<{ active: boolean; percent: number }>('/api/integrations/ollama/pull/status', { cache: 'no-store' });
+                if (typeof p.percent === 'number') setOllamaPullPct(p.percent);
+              } catch {
+                // ignore transient poll errors while pulling
+              }
+            }, 500);
             try {
               const res = await apiJson<{ ok: boolean; model: string }>('/api/integrations/ollama/pull', 'POST', {});
+              setOllamaPullPct(100);
               showToast(`Pulled ${res.model} for local AI`, 'ok');
               await refreshStatus(true);
             } catch (err) {
               showToast(err instanceof Error ? err.message : 'Failed to pull model', 'bad');
             } finally {
+              window.clearInterval(poll);
               setBusyKey(null);
+              setOllamaPullPct(null);
             }
           };
           return (
@@ -766,7 +794,7 @@ export const IntegrationsHub: React.FC<{
                     onClick={() => void pullModel()}
                     className={primaryBtn}
                   >
-                    {busyKey === 'ollama-pull' ? 'Pulling qwen2.5:3b…' : 'Pull qwen2.5:3b'}
+                    {busyKey === 'ollama-pull' ? `Downloading… ${ollamaPullPct ?? 0}%` : 'Pull qwen2.5:3b'}
                   </button>
                 )}
                 <button
@@ -1199,55 +1227,69 @@ export const IntegrationsHub: React.FC<{
             </button>
           </div>
 
-          {vProvider === 'piper' && (
-            <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#161921] p-3.5">
-              {voiceSvcOk ? (
-                <p className="text-[12px] text-emerald-300 leading-relaxed">
-                  Local Piper HTTP sidecar is online and ready for zero-cost offline voice output.
-                </p>
-              ) : (
-                <>
-                  <p className="text-[12px] text-[#9097A6] leading-relaxed">
-                    {voiceSettings?.piper_embedded_ready
-                      ? `Embedded CPU Piper voice (${voiceSettings.piper_voice}) is downloaded and active — no external container needed.`
-                      : 'Download an offline CPU Piper voice model directly into Hivemind (~63 MB, runs in-process with zero extra containers).'}
+          {vProvider === 'piper' && (() => {
+            const selectedVoiceMeta = voiceSettings?.piper_voices?.find(v => v.id === vPiperVoice);
+            const selectedInstalled = Boolean(selectedVoiceMeta?.installed);
+            const selectedIsActive = vPiperVoice === (voiceSettings?.piper_voice || 'en_US-lessac-medium');
+            return (
+              <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#161921] p-3.5">
+                {piperSidecarOk ? (
+                  <p className="text-[12px] text-emerald-300 leading-relaxed">
+                    Local Piper HTTP sidecar is online and ready for zero-cost offline voice output.
                   </p>
-                  {voiceSettings?.piper_engine_installed !== false && (
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="flex-1 min-w-[200px] space-y-1">
-                        <span className="text-[11.5px] font-medium text-[#C2C7D0]">Piper Voice Model</span>
-                        <select
-                          value={vPiperVoice}
-                          onChange={e => setVPiperVoice(e.target.value)}
-                          className={fieldCls}
-                        >
-                          {(voiceSettings?.piper_voices || [
-                            { id: 'en_US-lessac-medium', label: 'Lessac (US English · Medium · ~63 MB)', size_mb: 63, installed: false },
-                            { id: 'en_GB-alba-medium', label: 'Alba (UK English · Medium · ~63 MB)', size_mb: 63, installed: false },
-                          ]).map(v => (
-                            <option key={v.id} value={v.id}>
-                              {v.label}{v.installed ? ' · Installed' : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {!voiceSettings?.piper_voices?.find(v => v.id === vPiperVoice)?.installed && (
-                        <button
-                          type="button"
-                          onClick={() => void pullPiperVoice(vPiperVoice)}
-                          disabled={Boolean(busyKey)}
-                          className={primaryBtn}
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          {busyKey === 'voice-pull-piper' ? 'Downloading…' : 'Pull Piper Voice'}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+                ) : (
+                  <>
+                    <p className="text-[12px] text-[#9097A6] leading-relaxed">
+                      {voiceSettings?.piper_embedded_ready
+                        ? `Embedded CPU Piper voice (${voiceSettings.piper_voice}) is active — switch voices or download another below.`
+                        : 'Download an offline CPU Piper voice model directly into Hivemind (~63 MB, runs in-process with zero extra containers).'}
+                    </p>
+                    {voiceSettings?.piper_engine_installed !== false && (
+                      <div className="flex flex-wrap items-end gap-2">
+                        <label className="flex-1 min-w-[200px] space-y-1">
+                          <span className="text-[11.5px] font-medium text-[#C2C7D0]">Piper Voice Model</span>
+                          <select
+                            value={vPiperVoice}
+                            onChange={e => setVPiperVoice(e.target.value)}
+                            className={fieldCls}
+                          >
+                            {(voiceSettings?.piper_voices || [
+                              { id: 'en_US-lessac-medium', label: 'Lessac (US English · Medium · ~63 MB)', size_mb: 63, installed: false },
+                              { id: 'en_GB-alba-medium', label: 'Alba (UK English · Medium · ~63 MB)', size_mb: 63, installed: false },
+                            ]).map(v => (
+                              <option key={v.id} value={v.id}>
+                                {v.label}{v.installed ? ' · Installed' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {!selectedInstalled ? (
+                          <button
+                            type="button"
+                            onClick={() => void pullPiperVoice(vPiperVoice)}
+                            disabled={Boolean(busyKey)}
+                            className={primaryBtn}
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            {busyKey === 'voice-pull-piper' ? `Downloading… ${piperPullPct ?? 0}%` : 'Pull Piper Voice'}
+                          </button>
+                        ) : !selectedIsActive ? (
+                          <button
+                            type="button"
+                            onClick={() => void saveVoiceSettings(false)}
+                            disabled={Boolean(busyKey)}
+                            className={primaryBtn}
+                          >
+                            Switch Voice
+                          </button>
+                        ) : null}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           {vProvider === 'elevenlabs' && (
             <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#161921] p-3.5">

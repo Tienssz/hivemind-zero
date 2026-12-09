@@ -1,5 +1,7 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { Command, MessageSquare, Sparkles, Thermometer } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Cloud, CloudRain, CloudSnow, Command, MapPin, MessageSquare, Sparkles, Sun, Sunrise, Sunset, Thermometer } from 'lucide-react';
+import { apiFetch } from '../../lib/api';
+import type { WeatherSnapshot } from '../../lib/types';
 import { lightStatusLabel } from '../../lib/household-status';
 import { useHivemind } from '../../lib/store';
 import { formatTemp } from '../../lib/locale';
@@ -19,7 +21,20 @@ function getGreeting(): string {
 }
 
 export const HomeView: React.FC = () => {
-  const { status, unifi, homeConfig, setActiveTab, setCommandPaletteOpen } = useHivemind();
+  const { status, unifi, homeConfig, setActiveTab, setSystemSubTab, setCommandPaletteOpen } = useHivemind();
+  const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<WeatherSnapshot>('/api/weather')
+      .then(data => {
+        if (active) setWeather(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [homeConfig?.profile?.latitude, homeConfig?.profile?.longitude, homeConfig?.profile?.country, homeConfig?.profile?.timezone]);
 
   const climate = useClimate();
   const [climateOpen, setClimateOpen] = useState(false);
@@ -96,6 +111,70 @@ export const HomeView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Local Weather & Solar Horizon */}
+      {weather && (
+        <div className="rounded-2xl bg-[#101217] border border-white/[0.07] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-sky-400/10 text-[#38BDF8] shrink-0">
+              {weather.icon === 'rain' || weather.icon === 'storm' ? (
+                <CloudRain className="w-4 h-4" />
+              ) : weather.icon === 'snow' ? (
+                <CloudSnow className="w-4 h-4" />
+              ) : weather.icon === 'sun' ? (
+                <Sun className="w-4 h-4 text-amber-300" />
+              ) : (
+                <Cloud className="w-4 h-4" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="font-semibold text-[#F4F6F9] tabular-nums">
+                  {weather.temperature_c != null ? formatTemp(weather.temperature_c, homeConfig?.profile) : 'Weather unavailable'}
+                </span>
+                <span className="text-[#C2C7D0]">{weather.condition}</span>
+                {weather.today?.high_c != null && weather.today?.low_c != null && (
+                  <span className="text-[12px] text-[#9097A6] tabular-nums">
+                    H {formatTemp(weather.today.high_c, homeConfig?.profile)} · L {formatTemp(weather.today.low_c, homeConfig?.profile)}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#9097A6]">
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3 h-3" />
+                  {weather.location_name}
+                </span>
+                {weather.location_is_default && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSystemSubTab('preferences');
+                      setActiveTab('system');
+                    }}
+                    className="text-[#38BDF8] hover:underline cursor-pointer"
+                  >
+                    Set your city
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#C2C7D0] tabular-nums">
+            <span className="inline-flex items-center gap-1.5" title="Sunrise today">
+              <Sunrise className="w-3.5 h-3.5 text-amber-300" />
+              <span>{weather.today?.sunrise || '--:--'}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5" title="Sunset today">
+              <Sunset className="w-3.5 h-3.5 text-orange-400" />
+              <span>{weather.today?.sunset || '--:--'}</span>
+            </span>
+            <span className="rounded-full border border-white/[0.08] bg-[#161921] px-2.5 py-0.5 text-[11px] text-[#9097A6]">
+              {weather.sun_state === 'above_horizon' ? 'Daylight' : 'Night'}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Spatial Architecture Hero */}
       <SpatialBlueprint

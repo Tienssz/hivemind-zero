@@ -39,6 +39,7 @@ export interface Entity {
   group?: string;
   room?: string;
   subtitle?: string;
+  source?: string;
   state?: string;
   brightness?: number;
   rgb?: number[] | null;

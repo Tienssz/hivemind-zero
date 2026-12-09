@@ -48,6 +48,16 @@ export const SystemView: React.FC = () => {
 
   const [rateInput, setRateInput] = useState('0.28');
   const [regionBusy, setRegionBusy] = useState(false);
+  const [cityQuery, setCityQuery] = useState('');
+  const [cityResults, setCityResults] = useState<Array<{
+    name: string;
+    label: string;
+    country_code: string;
+    latitude: number;
+    longitude: number;
+    timezone: string;
+  }>>([]);
+  const [citySearching, setCitySearching] = useState(false);
   useEffect(() => {
     if (status?.power?.eur_per_kwh) setRateInput(String(status.power.eur_per_kwh));
     else if (homeConfig?.profile?.kwh_price != null) setRateInput(String(homeConfig.profile.kwh_price));
@@ -664,6 +674,87 @@ export const SystemView: React.FC = () => {
               >
                 Toggle °{prof?.temperature_unit === 'F' ? 'C' : 'F'}
               </button>
+            </div>
+
+            <div className="pt-2 border-t border-white/[0.06] space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[12px] text-[#9097A6]">
+                  Weather &amp; Sun Location:
+                  <strong className="ml-1 font-medium text-[#F4F6F9]">
+                    {prof?.location_name || 'Region default'}
+                  </strong>
+                </span>
+              </div>
+              <form
+                onSubmit={async e => {
+                  e.preventDefault();
+                  const q = cityQuery.trim();
+                  if (q.length < 2) return;
+                  setCitySearching(true);
+                  try {
+                    const res = await apiFetch<{ results: typeof cityResults }>(
+                      `/api/weather/geocode?q=${encodeURIComponent(q)}`,
+                    );
+                    setCityResults(res.results || []);
+                    if (!(res.results || []).length) showToast('No matching cities found', 'info');
+                  } catch {
+                    showToast('City lookup failed', 'bad');
+                  } finally {
+                    setCitySearching(false);
+                  }
+                }}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={cityQuery}
+                  onChange={e => setCityQuery(e.target.value)}
+                  placeholder="Enter your city for local weather & sunrise/sunset…"
+                  className="flex-1 min-w-[210px] rounded-lg border border-white/[0.09] bg-[#161921] px-2.5 py-1.5 text-[12px] text-[#F4F6F9] placeholder-[#64748B]"
+                />
+                <button
+                  type="submit"
+                  disabled={citySearching || cityQuery.trim().length < 2}
+                  className="rounded-lg border border-white/[0.09] bg-[#161921] px-3 py-1.5 text-[12px] font-medium text-[#F4F6F9] hover:bg-[#1E222D] disabled:opacity-45 cursor-pointer"
+                >
+                  {citySearching ? 'Searching…' : 'Set City'}
+                </button>
+              </form>
+              {cityResults.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {cityResults.map(c => (
+                    <button
+                      key={`${c.latitude},${c.longitude}`}
+                      type="button"
+                      disabled={regionBusy}
+                      onClick={async () => {
+                        setRegionBusy(true);
+                        try {
+                          const updated = await apiJson<HomeConfigResponse>('/api/home/config', 'PUT', {
+                            profile: {
+                              location_name: c.label || c.name,
+                              latitude: c.latitude,
+                              longitude: c.longitude,
+                              ...(c.timezone ? { timezone: c.timezone } : {}),
+                            },
+                          });
+                          setHomeConfig(updated);
+                          setCityResults([]);
+                          setCityQuery('');
+                          showToast(`Weather location set to ${c.label || c.name}`, 'ok');
+                        } catch (err) {
+                          showToast(err instanceof Error ? err.message : 'Failed to save city', 'bad');
+                        } finally {
+                          setRegionBusy(false);
+                        }
+                      }}
+                      className="rounded-lg border border-[#38BDF8]/30 bg-[#161921] px-2.5 py-1 text-[11.5px] text-[#F4F6F9] hover:bg-[#1E222D] cursor-pointer"
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

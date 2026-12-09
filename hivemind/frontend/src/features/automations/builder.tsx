@@ -443,9 +443,25 @@ export function Builder({
                 );
               })}
             </div>
-            <p className="text-xs text-[#9097A6]">
-              Fires once when Home Assistant’s <code className="text-[11px]">sun.sun</code> crosses the horizon.
-            </p>
+            {(() => {
+              const sunEntity = entities.find(e => e.entity_id === 'sun.sun');
+              const builtIn = !sunEntity || sunEntity.source === 'hivemind_weather';
+              return (
+                <p className="text-xs text-[#9097A6]">
+                  {builtIn ? (
+                    <>
+                      Fires once at your local solar horizon via Hivemind’s built-in Weather &amp; Sun tracker
+                      {sunEntity?.subtitle ? ` (${sunEntity.subtitle})` : ' (set your city in System → Home Identity)'}.
+                    </>
+                  ) : (
+                    <>
+                      Fires once when Home Assistant’s <code className="text-[11px]">sun.sun</code> crosses the horizon
+                      {sunEntity?.subtitle ? ` (${sunEntity.subtitle})` : ''}.
+                    </>
+                  )}
+                </p>
+              );
+            })()}
           </div>
         )}
 
@@ -483,6 +499,11 @@ export function Builder({
                 );
               })}
             </div>
+            {!entities.some(e => e.domain === 'binary_sensor') && (
+              <p className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-xs text-amber-200">
+                No Home Assistant motion sensor (<code className="text-[11px]">binary_sensor</code>) is connected yet. Connect Home Assistant to trigger on physical motion, or use Schedule / Sunset / Weather Temperature standalone.
+              </p>
+            )}
           </div>
         )}
 
