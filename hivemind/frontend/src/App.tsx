@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { Brain, Command, HeartPulse, Home, MessageSquare, Moon, Search, Settings, Workflow } from 'lucide-react';
+import { Brain, Command, Download, HeartPulse, Home, MessageSquare, Moon, Search, Settings, Workflow, X } from 'lucide-react';
+import { apiJson } from './lib/api';
 import { HivemindProvider, useHivemind } from './lib/store';
 import type { NavTab } from './lib/types';
 import { TriadMark } from './components/TriadMark';
@@ -74,6 +75,7 @@ const Shell: React.FC = () => {
     setCommandPaletteOpen,
     setAmbientOpen,
     status,
+    refreshStatus,
     toasts,
     homeConfig,
     setHomeConfig,
@@ -105,6 +107,23 @@ const Shell: React.FC = () => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [setActiveTab, setCommandPaletteOpen]);
+
+  const [dismissedOllamaPrompt, setDismissedOllamaPrompt] = React.useState(false);
+  const [pullingOllama, setPullingOllama] = React.useState(false);
+  const needsOllamaModel = Boolean(status?.ollama?.ok) && (status?.ollama?.models || []).length === 0 && !dismissedOllamaPrompt;
+
+  const pullOllamaModel = async () => {
+    setPullingOllama(true);
+    try {
+      const res = await apiJson<{ ok: boolean; model: string }>('/api/integrations/ollama/pull', 'POST', {});
+      showToast(`Pulled ${res.model} for offline AI chat`, 'ok');
+      await refreshStatus(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to pull model', 'bad');
+    } finally {
+      setPullingOllama(false);
+    }
+  };
 
   const services = status?.services || [];
   const okCount = services.filter(s => s.ok).length;
@@ -212,6 +231,37 @@ const Shell: React.FC = () => {
         </header>
 
         <main className="flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-24 md:pb-8">
+          {needsOllamaModel && (
+            <div className="mb-5 rounded-2xl border border-[#38BDF8]/30 bg-[#101622] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-[13px] font-semibold text-[#F4F6F9]">
+                  Ollama detected <span className="font-mono text-[11.5px] font-normal text-[#9097A6]">({status?.ollama?.url || 'http://ollama:11434'})</span>
+                </p>
+                <p className="text-[12px] text-[#C2C7D0]">
+                  No local chat model is downloaded yet. Pull <code className="text-[#38BDF8]">qwen2.5:3b</code> (~1.9 GB) to enable offline AI chat.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={pullingOllama}
+                  onClick={() => void pullOllamaModel()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8] px-3.5 py-1.5 text-[12px] font-semibold text-[#090A0D] hover:bg-[#7DD3FC] disabled:opacity-55 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{pullingOllama ? 'Pulling qwen2.5:3b… (~1–2 min)' : 'Pull qwen2.5:3b'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedOllamaPrompt(true)}
+                  aria-label="Dismiss Ollama prompt"
+                  className="rounded-lg p-1.5 text-[#9097A6] hover:bg-white/[0.08] hover:text-[#F4F6F9] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
           {activeTab === 'home' && <HomeView />}
           {activeTab !== 'home' && (
             <React.Suspense fallback={<p role="status" className="rounded-xl bg-[#101217] p-5 text-sm text-[#9097A6]">Opening {NAV_ITEMS.find(item => item.id === activeTab)?.label}…</p>}>

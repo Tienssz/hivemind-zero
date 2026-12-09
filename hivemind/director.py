@@ -1764,12 +1764,18 @@ async def api_chat_stream(payload: ChatRequest):
                 else:
                     fallback_note = ""
                     tier, engine = "L1", "setup-hint"
-                    reason = "No local Ollama or cloud API key configured"
+                    missing_model = ("HTTP 404" in err_short) or ("not found" in err_short.lower())
+                    reason = "Ollama connected — local model not pulled yet" if missing_model else "No local Ollama or cloud API key configured"
                     yield _sse("route", {"tier": tier, "engine": engine, "reason": reason})
                     hint = (
-                        "No AI engine is connected yet.\n\n"
-                        "- **Easiest (Cloud API):** Open **System → Integrations**, click **API Key** on OpenAI, Gemini, or Claude, and paste your key.\n"
-                        "- **100% Local (Ollama):** Restart with `docker compose --profile local-ai up -d` (and pull `qwen2.5:3b`)."
+                        f"Ollama is connected, but the local model (`{CHAT_MODEL}`) hasn't been downloaded yet. "
+                        f"Click **Pull {CHAT_MODEL}** in the top banner (or **System → Integrations → Local Ollama AI**) to download it."
+                        if missing_model
+                        else (
+                            "No AI engine is connected yet.\n\n"
+                            "- **Easiest (Cloud API):** Open **System → Integrations**, click **API Key** on OpenAI, Gemini, or Claude, and paste your key.\n"
+                            "- **100% Local (Ollama):** Restart with `docker compose --profile local-ai up -d` (and pull `qwen2.5:3b`)."
+                        )
                     )
                     chunks.append(hint)
                     yield _sse("delta", {"text": hint})
@@ -1847,7 +1853,8 @@ async def api_chat(payload: ChatRequest) -> dict[str, Any]:
         else:
             chunks = [tok async for tok in router.stream_local_ollama(messages)]
             reply = "".join(chunks).strip()
-    except Exception:
+    except Exception as exc:
+        err_short = str(exc).splitlines()[0][:140]
         cloud_pick = router.pick_cloud_fallback(l2)
         if cloud_pick == "codex":
             tier, engine, reason = "L2", (l2["codex"].get("version") or "openai"), "Cloud API (local Ollama offline)"
@@ -1858,6 +1865,12 @@ async def api_chat(payload: ChatRequest) -> dict[str, Any]:
         elif cloud_pick == "claude":
             tier, engine, reason = "L2", ((l2.get("claude") or {}).get("version") or "claude"), "Cloud API (local Ollama offline)"
             reply = await router.run_anthropic_api(sys_prompt, history, clean_msg)
+        elif ("HTTP 404" in err_short) or ("not found" in err_short.lower()):
+            tier, engine, reason = "L1", "setup-hint", "Ollama connected — local model not pulled yet"
+            reply = (
+                f"Ollama is connected, but the local model (`{CHAT_MODEL}`) hasn't been downloaded yet. "
+                f"Click Pull {CHAT_MODEL} in the top banner (or System -> Integrations -> Local Ollama AI) to download it."
+            )
         else:
             tier, engine, reason = "L1", "setup-hint", "No local Ollama or cloud API key configured"
             reply = (
