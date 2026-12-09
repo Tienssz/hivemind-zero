@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Calendar,
+  Download,
   ExternalLink,
   Gamepad2,
   Globe,
@@ -84,6 +85,13 @@ interface VoicePreset {
   label: string;
 }
 
+interface PiperVoiceOption {
+  id: string;
+  label: string;
+  size_mb: number;
+  installed: boolean;
+}
+
 interface VoiceSettingsState {
   provider: 'piper' | 'elevenlabs';
   active_provider: 'piper' | 'elevenlabs';
@@ -92,6 +100,11 @@ interface VoiceSettingsState {
   model_id: string;
   presets: VoicePreset[];
   models: VoicePreset[];
+  piper_engine_installed?: boolean;
+  piper_model_installed?: boolean;
+  piper_embedded_ready?: boolean;
+  piper_voice?: string;
+  piper_voices?: PiperVoiceOption[];
 }
 
 const ACCENTS = ['#38BDF8', '#F472B6', '#34D399', '#F59E0B', '#A78BFA', '#FB7185'];
@@ -169,6 +182,8 @@ export const IntegrationsHub: React.FC<{
   const [vApiKey, setVApiKey] = useState('');
   const [vVoiceId, setVVoiceId] = useState('JBFqnCBsd6RMkjVDRZzb');
   const [vModelId, setVModelId] = useState('eleven_flash_v2_5');
+  const [vPiperVoice, setVPiperVoice] = useState('en_US-lessac-medium');
+  const piperReady = voiceSvcOk || Boolean(voiceSettings?.piper_embedded_ready);
 
   // Add/Edit Member Sheet
   const [memberModal, setMemberModal] = useState<{ mode: 'add' | 'edit'; member?: HouseholdMember } | null>(null);
@@ -224,7 +239,26 @@ export const IntegrationsHub: React.FC<{
     setVApiKey('');
     setVVoiceId(voiceSettings?.voice_id || 'JBFqnCBsd6RMkjVDRZzb');
     setVModelId(voiceSettings?.model_id || 'eleven_flash_v2_5');
+    setVPiperVoice(voiceSettings?.piper_voice || 'en_US-lessac-medium');
     setVoiceModalOpen(true);
+  };
+
+  const pullPiperVoice = async (voiceId?: string) => {
+    const targetVoice = voiceId || vPiperVoice || voiceSettings?.piper_voice || 'en_US-lessac-medium';
+    setBusyKey('voice-pull-piper');
+    try {
+      const data = await apiJson<VoiceSettingsState>('/api/integrations/voice/pull-piper', 'POST', {
+        voice: targetVoice,
+      });
+      setVoiceSettings(data);
+      if (data.piper_voice) setVPiperVoice(data.piper_voice);
+      await refreshStatus(true);
+      showToast(`Piper voice "${data.piper_voice || targetVoice}" downloaded & ready`, 'ok');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to download Piper voice', 'bad');
+    } finally {
+      setBusyKey(null);
+    }
   };
 
   const saveVoiceSettings = async (closeAfter = true) => {
@@ -235,6 +269,7 @@ export const IntegrationsHub: React.FC<{
         api_key: vApiKey.trim(),
         voice_id: vVoiceId.trim(),
         model_id: vModelId.trim(),
+        piper_voice: vPiperVoice,
       });
       setVoiceSettings(saved);
       setVApiKey('');
@@ -262,6 +297,7 @@ export const IntegrationsHub: React.FC<{
         api_key: vApiKey.trim(),
         voice_id: vVoiceId.trim(),
         model_id: vModelId.trim(),
+        piper_voice: vPiperVoice,
       });
       setVoiceSettings(saved);
       setVApiKey('');
@@ -614,11 +650,11 @@ export const IntegrationsHub: React.FC<{
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-[14px] font-semibold text-[#F4F6F9]">Voice Engine (TTS)</h3>
                 <StatusDot
-                  ok={Boolean(voiceSettings?.elevenlabs_configured) || voiceSvcOk}
+                  ok={Boolean(voiceSettings?.elevenlabs_configured) || piperReady}
                   label={
                     voiceSettings?.active_provider === 'elevenlabs' && voiceSettings?.elevenlabs_configured
                       ? 'ElevenLabs Studio'
-                      : voiceSvcOk
+                      : piperReady
                         ? 'Local Piper (Free)'
                         : 'Not Configured'
                   }
@@ -628,9 +664,22 @@ export const IntegrationsHub: React.FC<{
                 Offline CPU Piper voice by default, or optional ElevenLabs Studio TTS
               </p>
             </div>
-            <button type="button" onClick={openVoiceModal} className={btn + ' self-start'}>
-              <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" /> Configure Voice
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {!piperReady && voiceSettings?.piper_engine_installed !== false && (
+                <button
+                  type="button"
+                  onClick={() => void pullPiperVoice()}
+                  disabled={Boolean(busyKey)}
+                  className={primaryBtn}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {busyKey === 'voice-pull-piper' ? 'Downloading (~63 MB)…' : 'Pull Piper Voice (~63 MB)'}
+                </button>
+              )}
+              <button type="button" onClick={openVoiceModal} className={btn}>
+                <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" /> Configure Voice
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1151,9 +1200,53 @@ export const IntegrationsHub: React.FC<{
           </div>
 
           {vProvider === 'piper' && (
-            <p className="rounded-xl border border-white/[0.08] bg-[#161921] px-3.5 py-2.5 text-[12px] text-[#9097A6]">
-              Local Piper uses a local Piper TTS HTTP server on port <code>8002</code>. In Docker without Piper running, switch to ElevenLabs for instant cloud TTS.
-            </p>
+            <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#161921] p-3.5">
+              {voiceSvcOk ? (
+                <p className="text-[12px] text-emerald-300 leading-relaxed">
+                  Local Piper HTTP sidecar is online and ready for zero-cost offline voice output.
+                </p>
+              ) : (
+                <>
+                  <p className="text-[12px] text-[#9097A6] leading-relaxed">
+                    {voiceSettings?.piper_embedded_ready
+                      ? `Embedded CPU Piper voice (${voiceSettings.piper_voice}) is downloaded and active — no external container needed.`
+                      : 'Download an offline CPU Piper voice model directly into Hivemind (~63 MB, runs in-process with zero extra containers).'}
+                  </p>
+                  {voiceSettings?.piper_engine_installed !== false && (
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="flex-1 min-w-[200px] space-y-1">
+                        <span className="text-[11.5px] font-medium text-[#C2C7D0]">Piper Voice Model</span>
+                        <select
+                          value={vPiperVoice}
+                          onChange={e => setVPiperVoice(e.target.value)}
+                          className={fieldCls}
+                        >
+                          {(voiceSettings?.piper_voices || [
+                            { id: 'en_US-lessac-medium', label: 'Lessac (US English · Medium · ~63 MB)', size_mb: 63, installed: false },
+                            { id: 'en_GB-alba-medium', label: 'Alba (UK English · Medium · ~63 MB)', size_mb: 63, installed: false },
+                          ]).map(v => (
+                            <option key={v.id} value={v.id}>
+                              {v.label}{v.installed ? ' · Installed' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {!voiceSettings?.piper_voices?.find(v => v.id === vPiperVoice)?.installed && (
+                        <button
+                          type="button"
+                          onClick={() => void pullPiperVoice(vPiperVoice)}
+                          disabled={Boolean(busyKey)}
+                          className={primaryBtn}
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          {busyKey === 'voice-pull-piper' ? 'Downloading…' : 'Pull Piper Voice'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           )}
 
           {vProvider === 'elevenlabs' && (
@@ -1247,8 +1340,8 @@ export const IntegrationsHub: React.FC<{
               <button
                 type="button"
                 onClick={() => void testVoicePlayback()}
-                disabled={Boolean(busyKey) || (vProvider === 'piper' && !voiceSvcOk)}
-                title={vProvider === 'piper' && !voiceSvcOk ? 'Start a local Piper server on :8002 or switch to ElevenLabs to test voice' : undefined}
+                disabled={Boolean(busyKey) || (vProvider === 'piper' && !piperReady)}
+                title={vProvider === 'piper' && !piperReady ? 'Click Pull Piper Voice (~63 MB) or switch to ElevenLabs to test voice' : undefined}
                 className={btn}
               >
                 <Volume2 className="w-3.5 h-3.5" /> Test Voice

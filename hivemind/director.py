@@ -20,7 +20,7 @@ from typing import Any, AsyncIterator, Iterator
 
 import httpx
 import psutil
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
@@ -541,8 +541,14 @@ async def _collect_status() -> dict[str, Any]:
     if blank_slate:
         if not vault_probe.get("ok"):
             vault_probe = {"name": "Memory Vault", "ok": True, "status_code": 200, "latency_ms": 0.5, "url": "", "detail": "Embedded SQLite"}
-        if not voice_probe.get("ok") and voice_tts.get_voice_settings().get("elevenlabs_configured"):
-            voice_probe = {"name": "Voice Engine", "ok": True, "status_code": 200, "latency_ms": 0.5, "url": "", "detail": "ElevenLabs Studio"}
+        if not voice_probe.get("ok"):
+            vs = voice_tts.get_voice_settings()
+            if vs.get("active_provider") == "elevenlabs" and vs.get("elevenlabs_configured"):
+                voice_probe = {"name": "Voice Engine", "ok": True, "status_code": 200, "latency_ms": 0.5, "url": "", "detail": "ElevenLabs Studio"}
+            elif vs.get("piper_embedded_ready"):
+                voice_probe = {"name": "Voice Engine", "ok": True, "status_code": 200, "latency_ms": 0.5, "url": "", "detail": f"Local Piper ({vs.get('piper_voice')})"}
+            elif vs.get("elevenlabs_configured"):
+                voice_probe = {"name": "Voice Engine", "ok": True, "status_code": 200, "latency_ms": 0.5, "url": "", "detail": "ElevenLabs Studio"}
         probes = [vault_probe]
         if voice_probe.get("ok"):
             probes.append(voice_probe)
@@ -2654,6 +2660,11 @@ class VoiceConfigReq(BaseModel):
     api_key: str = ""
     voice_id: str = ""
     model_id: str = ""
+    piper_voice: str = ""
+
+
+class PullPiperReq(BaseModel):
+    voice: str = voice_tts.DEFAULT_PIPER_VOICE
 
 
 @app.post("/api/integrations/voice")
@@ -2664,9 +2675,21 @@ async def api_integrations_voice(req: VoiceConfigReq):
             api_key=req.api_key or None,
             voice_id=req.voice_id or None,
             model_id=req.model_id or None,
+            piper_voice=req.piper_voice or None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
+    _invalidate_status_cache()
+    return res
+
+
+@app.post("/api/integrations/voice/pull-piper")
+async def api_integrations_voice_pull_piper(req: PullPiperReq | None = Body(default=None)):
+    voice = req.voice if req and req.voice else voice_tts.DEFAULT_PIPER_VOICE
+    try:
+        res = await voice_tts.pull_piper_voice(voice)
+    except voice_tts.VoiceTTSError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from None
     _invalidate_status_cache()
     return res
 

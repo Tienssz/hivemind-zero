@@ -1087,6 +1087,7 @@ pydantic>=2.9.0
 python-multipart>=0.0.12
 cryptography>=44.0.0
 PyYAML>=6.0.2
+piper-tts>=1.3.0,<2.0.0
 """,
         encoding="utf-8",
     )
