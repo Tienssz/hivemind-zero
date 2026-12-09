@@ -711,6 +711,14 @@ export const SystemView: React.FC = () => {
 
         {(authModal?.kind === 'apikey' || authModal?.kind === 'ha') && (
           <div className="space-y-3">
+            {authModal.kind === 'ha' && (
+              <input
+                value={authInput2}
+                onChange={e => setAuthInput2(e.target.value)}
+                placeholder="Home Assistant URL (e.g. http://192.168.1.50:8123 or http://host.docker.internal:8123)"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#161921] border border-white/[0.08] text-[13px] text-[#F4F6F9] outline-none"
+              />
+            )}
             <input
               type="password"
               value={authInput}
@@ -721,16 +729,23 @@ export const SystemView: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
-                if (authModal.kind === 'ha') {
-                  await apiJson('/api/integrations/ha', 'POST', { token: authInput });
-                  showToast('Home Assistant token saved', 'ok');
-                  await refreshHouseholdSummary();
-                } else {
-                  await apiJson('/api/auth/apikey', 'POST', { provider: authModal.provider, api_key: authInput });
-                  showToast('API key saved', 'ok');
+                try {
+                  if (authModal.kind === 'ha') {
+                    await apiJson('/api/integrations/ha', 'POST', {
+                      url: authInput2.trim(),
+                      token: authInput.trim(),
+                    });
+                    showToast('Home Assistant settings saved', 'ok');
+                    await refreshHouseholdSummary();
+                  } else {
+                    await apiJson('/api/auth/apikey', 'POST', { provider: authModal.provider, api_key: authInput });
+                    showToast('API key saved', 'ok');
+                  }
+                  setAuthModal(null);
+                  await refreshStatus(true);
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Save failed', 'bad');
                 }
-                setAuthModal(null);
-                await refreshStatus(true);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F4F6F9] text-[#090A0D] text-[13px] font-medium cursor-pointer"
             >

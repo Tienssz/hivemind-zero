@@ -504,14 +504,17 @@ async def collect_status(force: bool = False) -> dict[str, Any]:
 
 async def _collect_status() -> dict[str, Any]:
     cpu_pct = psutil.cpu_percent(interval=None)  # Keep thread-local samples on the same thread.
-    cinemind_url = os.environ.get("CINEMIND_URL", f"http://{'127.0.0.1' if home_builder._blank_slate_env() else HOST_IP}:7314").rstrip("/")
+    blank_slate = home_builder._blank_slate_env()
+    cinemind_url = os.environ.get("CINEMIND_URL", f"http://{'127.0.0.1' if blank_slate else HOST_IP}:7314").rstrip("/")
+    ha_probe_url = household._ha_url()
+    ha_link = ha_probe_url if blank_slate else f"http://{HOST_IP}:8123"
     async with httpx.AsyncClient(timeout=0.9) as client:
         results = await asyncio.gather(
             _probe_http(client, "Memory Vault", f"{VAULT_URL}/health", f"http://{HOST_IP}:8001/health"),
             _probe_http(client, "Voice Engine", f"{VOICE_URL}/health", f"http://{HOST_IP}:8002/health"),
             _probe_ollama_tags(client),
             _probe_http(client, "CineMind", f"{cinemind_url}/healthz", f"http://{HOST_IP}:7314"),
-            _probe_http(client, "Home Assistant", "http://127.0.0.1:8123", f"http://{HOST_IP}:8123"),
+            _probe_http(client, "Home Assistant", ha_probe_url, ha_link),
             _probe_http(client, "Dockge", "http://127.0.0.1:5001", f"http://{HOST_IP}:5001"),
             _probe_http(client, "go2rtc", f"{GO2RTC_URL}/api", f"http://{HOST_IP}:1984"),
             _probe_https_local("UniFi Network", "https://127.0.0.1:8443/status", f"https://{HOST_IP}:8443"),
@@ -525,8 +528,37 @@ async def _collect_status() -> dict[str, Any]:
             asyncio.to_thread(_system_snapshot, cpu_pct),
         )
 
+    vault_probe = results[0]
+    voice_probe = results[1]
     ollama_probe, ollama_models = results[2]
-    probes = [results[0], results[1], ollama_probe, results[3], results[4], results[5], results[6], results[7]]
+    cinemind_probe = results[3]
+    ha_probe = results[4]
+    dockge_probe = results[5]
+    go2rtc_probe = results[6]
+    unifi_probe = results[7]
+
+    if blank_slate:
+        if not vault_probe.get("ok"):
+            vault_probe = {"name": "Memory Vault", "ok": True, "status_code": 200, "latency_ms": 0.5, "url": "", "detail": "Embedded SQLite"}
+        if not voice_probe.get("ok") and voice_tts.get_voice_settings().get("elevenlabs_configured"):
+            voice_probe = {"name": "Voice Engine", "ok": True, "status_code": 200, "latency_ms": 0.5, "url": "", "detail": "ElevenLabs Studio"}
+        probes = [vault_probe]
+        if voice_probe.get("ok"):
+            probes.append(voice_probe)
+        if ollama_probe.get("ok") or os.environ.get("OLLAMA_URL", "").strip():
+            probes.append(ollama_probe)
+        if ha_probe.get("ok") or os.environ.get("HA_TOKEN", "").strip() or os.environ.get("HA_URL", "").strip() or os.environ.get("SUPERVISOR_TOKEN", "").strip():
+            probes.append(ha_probe)
+        for p_item, env_key in (
+            (cinemind_probe, "CINEMIND_URL"),
+            (dockge_probe, "DOCKGE_URL"),
+            (go2rtc_probe, "GO2RTC_URL"),
+            (unifi_probe, "UNIFI_HOST"),
+        ):
+            if p_item.get("ok") or os.environ.get(env_key, "").strip():
+                probes.append(p_item)
+    else:
+        probes = [vault_probe, voice_probe, ollama_probe, cinemind_probe, ha_probe, dockge_probe, go2rtc_probe, unifi_probe]
     ollama_ps = results[8]
     vault_stats = results[9] or _local_vault.stats()
     gpu_info = results[10]
@@ -1589,7 +1621,7 @@ async def api_chat_stream(payload: ChatRequest):
         if decision["route"] == "remember":
             yield _sse("route", {"tier": "L1", "engine": "memory-vault", "reason": decision["reason"]})
             if not clean_msg:
-                reply = "Give me a fact after `/remember`, e.g. `/remember Partner prefers sci-fi thrillers`."
+                reply = "Give me a fact after `/remember`, e.g. `/remember Alex prefers warm evening lighting`."
             else:
                 saved = await _save_remember(clean_msg, "chat_command", "chat-remember")
                 reply = f"Saved to Sovereign Memory Vault as **#{saved.get('id')}**: _{clean_msg}_"
@@ -1611,31 +1643,38 @@ async def api_chat_stream(payload: ChatRequest):
         fallback_note = ""
 
         l2 = await asyncio.to_thread(router.get_layer2_status)
-        if route in {"codex", "gemini", "antigravity"} and not l2[route]["ready"]:
-            login_hint = l2[route]["login_cmd"]
-            fallback_note = f"\n\n_(Note: `{route}` isn't signed in on `hivemind` yet — answered via local Layer 1 `{CHAT_MODEL}`. Sign in anytime via `{login_hint}`.)_"
+        if route in {"codex", "gemini", "claude", "antigravity"} and not (l2.get(route) or {}).get("ready"):
+            login_hint = (l2.get(route) or {}).get("login_cmd", "System -> Integrations")
+            fallback_note = f"\n\n_(Note: `{route}` isn't signed in yet — using `{CHAT_MODEL}`. Configure anytime in {login_hint}.)_"
             reason = f"{reason} (fallback to L1: {route} not signed in)"
             route = "local"
 
         if route == "codex":
-            tier, engine = "L2", l2["codex"]["version"] or "codex-cli"
+            tier, engine = "L2", (l2["codex"].get("version") or "openai")
         elif route == "gemini":
-            tier, engine = "L2", f"gemini-cli {l2['gemini']['version'] or ''}".strip()
+            tier, engine = "L2", (l2["gemini"].get("version") or "gemini")
+        elif route == "claude":
+            tier, engine = "L2", ((l2.get("claude") or {}).get("version") or "claude")
         elif route == "antigravity":
-            tier, engine = "L2", f"antigravity-sdk {l2['antigravity']['version'] or ''}".strip()
+            tier, engine = "L2", f"antigravity-sdk {l2['antigravity'].get('version') or ''}".strip()
 
         yield _sse("route", {"tier": tier, "engine": engine, "reason": reason})
 
         chunks: list[str] = []
         try:
             if route == "codex":
-                yield _sse("status", {"phase": "thinking", "text": f"Escalating to {engine}..."})
+                yield _sse("status", {"phase": "thinking", "text": f"Asking {engine}..."})
                 txt = await router.run_codex_cli(sys_prompt, history, clean_msg)
                 chunks.append(txt)
                 yield _sse("delta", {"text": txt})
             elif route == "gemini":
-                yield _sse("status", {"phase": "thinking", "text": f"Escalating to {engine}..."})
+                yield _sse("status", {"phase": "thinking", "text": f"Asking {engine}..."})
                 txt = await router.run_gemini_cli(sys_prompt, history, clean_msg)
+                chunks.append(txt)
+                yield _sse("delta", {"text": txt})
+            elif route == "claude":
+                yield _sse("status", {"phase": "thinking", "text": f"Asking {engine}..."})
+                txt = await router.run_anthropic_api(sys_prompt, history, clean_msg)
                 chunks.append(txt)
                 yield _sse("delta", {"text": txt})
             elif route == "antigravity":
@@ -1656,7 +1695,6 @@ async def api_chat_stream(payload: ChatRequest):
                 raise RuntimeError(f"{engine} returned no output (likely rate-limited)")
         except Exception as exc:
             err_short = str(exc).splitlines()[0][:140]
-            # Automatic graceful fallback to L1 if L2 fails mid-flight
             if route != "local":
                 chunks.clear()
                 tier, engine = "L1", CHAT_MODEL
@@ -1673,9 +1711,45 @@ async def api_chat_stream(payload: ChatRequest):
                     chunks.append(err_txt)
                     yield _sse("delta", {"text": err_txt})
             else:
-                err_txt = f"Local engine error: {exc}"
-                chunks.append(err_txt)
-                yield _sse("delta", {"text": err_txt})
+                cloud_pick = router.pick_cloud_fallback(l2)
+                if cloud_pick:
+                    chunks.clear()
+                    tier = "L2"
+                    engine = (l2.get(cloud_pick) or {}).get("version") or cloud_pick
+                    reason = "Cloud API (local Ollama offline)"
+                    yield _sse("route", {"tier": tier, "engine": engine, "reason": reason})
+                    try:
+                        if cloud_pick == "codex":
+                            txt = await router.run_codex_cli(sys_prompt, history, clean_msg)
+                        elif cloud_pick == "gemini":
+                            txt = await router.run_gemini_cli(sys_prompt, history, clean_msg)
+                        elif cloud_pick == "claude":
+                            txt = await router.run_anthropic_api(sys_prompt, history, clean_msg)
+                        else:
+                            parts = [tok async for tok in _stream_antigravity_with_timeout(
+                                router.stream_antigravity_sdk(sys_prompt, history, clean_msg),
+                                first_token_timeout=35.0,
+                                total_timeout=90.0,
+                            )]
+                            txt = "".join(parts)
+                        chunks.append(txt)
+                        yield _sse("delta", {"text": txt})
+                    except Exception as c_exc:
+                        err_txt = f"Cloud fallback ({cloud_pick}) error: {c_exc}"
+                        chunks.append(err_txt)
+                        yield _sse("delta", {"text": err_txt})
+                else:
+                    fallback_note = ""
+                    tier, engine = "L1", "setup-hint"
+                    reason = "No local Ollama or cloud API key configured"
+                    yield _sse("route", {"tier": tier, "engine": engine, "reason": reason})
+                    hint = (
+                        "No AI engine is connected yet.\n\n"
+                        "- **Easiest (Cloud API):** Open **System → Integrations**, click **API Key** on OpenAI, Gemini, or Claude, and paste your key.\n"
+                        "- **100% Local (Ollama):** Restart with `docker compose --profile local-ai up -d` (and pull `qwen2.5:3b`)."
+                    )
+                    chunks.append(hint)
+                    yield _sse("delta", {"text": hint})
 
         if fallback_note:
             chunks.append(fallback_note)
@@ -1734,16 +1808,47 @@ async def api_chat(payload: ChatRequest) -> dict[str, Any]:
     proposal = await _maybe_propose_action(raw_msg, speaker, cid)
     sys_prompt = await asyncio.to_thread(_build_chat_prompt, ctx, proposal)
     messages = [{"role": "system", "content": sys_prompt}, *history[-6:], {"role": "user", "content": clean_msg}]
-    chunks = [tok async for tok in router.stream_local_ollama(messages)]
-    reply = "".join(chunks).strip()
+    tier, engine, reason = "L1", CHAT_MODEL, decision["reason"]
+    route = decision["route"]
+    l2 = await asyncio.to_thread(router.get_layer2_status)
+    try:
+        if route == "codex" and (l2.get("codex") or {}).get("ready"):
+            tier, engine = "L2", (l2["codex"].get("version") or "openai")
+            reply = await router.run_codex_cli(sys_prompt, history, clean_msg)
+        elif route == "gemini" and (l2.get("gemini") or {}).get("ready"):
+            tier, engine = "L2", (l2["gemini"].get("version") or "gemini")
+            reply = await router.run_gemini_cli(sys_prompt, history, clean_msg)
+        elif route == "claude" and (l2.get("claude") or {}).get("ready"):
+            tier, engine = "L2", ((l2.get("claude") or {}).get("version") or "claude")
+            reply = await router.run_anthropic_api(sys_prompt, history, clean_msg)
+        else:
+            chunks = [tok async for tok in router.stream_local_ollama(messages)]
+            reply = "".join(chunks).strip()
+    except Exception:
+        cloud_pick = router.pick_cloud_fallback(l2)
+        if cloud_pick == "codex":
+            tier, engine, reason = "L2", (l2["codex"].get("version") or "openai"), "Cloud API (local Ollama offline)"
+            reply = await router.run_codex_cli(sys_prompt, history, clean_msg)
+        elif cloud_pick == "gemini":
+            tier, engine, reason = "L2", (l2["gemini"].get("version") or "gemini"), "Cloud API (local Ollama offline)"
+            reply = await router.run_gemini_cli(sys_prompt, history, clean_msg)
+        elif cloud_pick == "claude":
+            tier, engine, reason = "L2", ((l2.get("claude") or {}).get("version") or "claude"), "Cloud API (local Ollama offline)"
+            reply = await router.run_anthropic_api(sys_prompt, history, clean_msg)
+        else:
+            tier, engine, reason = "L1", "setup-hint", "No local Ollama or cloud API key configured"
+            reply = (
+                "No AI engine is connected yet. Paste an OpenAI, Gemini, or Anthropic API key under "
+                "System -> Integrations, or start Ollama via `docker compose --profile local-ai up -d`."
+            )
     ms = int((time.perf_counter() - t0) * 1000)
-    ts = await asyncio.to_thread(_save_turn, raw_msg, reply, recalled_brief, "L1", CHAT_MODEL, decision["reason"], ms, cid)
+    ts = await asyncio.to_thread(_save_turn, raw_msg, reply, recalled_brief, tier, engine, reason, ms, cid)
     resp: dict[str, Any] = {
         "conversation_id": cid,
         "reply": reply,
-        "tier": "L1",
-        "engine": CHAT_MODEL,
-        "reason": decision["reason"],
+        "tier": tier,
+        "engine": engine,
+        "reason": reason,
         "recalled": recalled_brief,
         "latency_ms": ms,
         "created_at": ts,
@@ -2375,6 +2480,7 @@ class HaActionReq(BaseModel):
 
 class HaTokenReq(BaseModel):
     token: str = Field(..., min_length=10)
+    url: str = ""
 
 
 class TelegramConfigReq(BaseModel):
@@ -2441,8 +2547,14 @@ async def api_household_ha_action(req: HaActionReq):
 
 @app.post("/api/integrations/ha")
 async def api_integrations_ha(req: HaTokenReq):
+    clean_url = (req.url or "").strip().rstrip("/")
+    if clean_url and not (clean_url.startswith("http://") or clean_url.startswith("https://")):
+        raise HTTPException(status_code=400, detail="Home Assistant URL must start with http:// or https://")
     try:
-        auth_manager.save_secret("HA_TOKEN", req.token.strip())
+        secrets_to_save: dict[str, str] = {"HA_TOKEN": req.token.strip()}
+        if clean_url:
+            secrets_to_save["HA_URL"] = clean_url
+        auth_manager.save_secrets(secrets_to_save)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     _invalidate_status_cache()

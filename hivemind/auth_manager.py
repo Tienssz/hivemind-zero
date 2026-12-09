@@ -553,23 +553,30 @@ def save_api_key(provider: str, api_key: str) -> dict[str, Any]:
     if not key:
         raise ValueError("API key cannot be empty")
 
-    if p == "antigravity":
+    if p in {"antigravity", "gemini"}:
         save_secret("GEMINI_API_KEY", key)
-        return {"ok": True, "provider": "antigravity", "status": "success"}
+        return {"ok": True, "provider": p, "status": "success"}
 
-    if p == "codex":
+    if p in {"claude", "anthropic"}:
+        save_secret("ANTHROPIC_API_KEY", key)
+        return {"ok": True, "provider": "claude", "status": "success"}
+
+    if p in {"codex", "openai"}:
+        save_secret("OPENAI_API_KEY", key)
         env = _base_env(include_api_keys=True)
-        codex_exe = shutil.which("codex", path=env["PATH"]) or f"{_NPM_BIN}/codex"
-        proc = subprocess.run(
-            [codex_exe, "login", "--with-api-key"],
-            input=key + "\n",
-            text=True,
-            capture_output=True,
-            timeout=15,
-            env=env,
-        )
-        if proc.returncode != 0:
-            raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"codex exited {proc.returncode}")
+        codex_exe = shutil.which("codex", path=env["PATH"])
+        if codex_exe:
+            try:
+                subprocess.run(
+                    [codex_exe, "login", "--with-api-key"],
+                    input=key + "\n",
+                    text=True,
+                    capture_output=True,
+                    timeout=15,
+                    env=env,
+                )
+            except Exception:
+                pass
         return {"ok": True, "provider": "codex", "status": "success"}
 
     raise ValueError(f"API key login not supported for {provider}")
@@ -613,7 +620,7 @@ def logout_provider(provider: str) -> dict[str, Any]:
     cancel_auth(p)
     env = _base_env(include_api_keys=True)
 
-    if p == "codex":
+    if p in {"codex", "openai"}:
         codex_exe = shutil.which("codex", path=env["PATH"]) or f"{_NPM_BIN}/codex"
         try:
             subprocess.run([codex_exe, "logout"], capture_output=True, text=True, timeout=10, env=env)
@@ -623,7 +630,11 @@ def logout_provider(provider: str) -> dict[str, Any]:
         if auth_file.exists():
             auth_file.unlink()
         delete_secret("OPENAI_API_KEY")
-        return {"ok": True, "provider": p, "ready": False}
+        return {"ok": True, "provider": "codex", "ready": False}
+
+    if p in {"claude", "anthropic"}:
+        delete_secret("ANTHROPIC_API_KEY")
+        return {"ok": True, "provider": "claude", "ready": False}
 
     if p == "gemini":
         gem_dir = _HOME / ".gemini"

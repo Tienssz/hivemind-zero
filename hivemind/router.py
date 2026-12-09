@@ -49,6 +49,8 @@ def clean_llm_reply(text: str) -> str:
 def load_soul() -> str:
     if SOUL_PATH.exists():
         return SOUL_PATH.read_text(encoding="utf-8")
+    if os.environ.get("HIVEMIND_BLANK_SLATE", "").strip().lower() in {"1", "true", "yes", "on"}:
+        return "# Hivemind Soul\nYou are Hivemind, a calm, local-first smart home AI assistant.\n"
     return (
         "# Hivemind Soul\n"
         "You are Hivemind, Your helpful household AI living on his Dell Precision 5530.\n"
@@ -139,24 +141,39 @@ def get_layer2_status() -> dict[str, Any]:
         except Exception:
             agy_ver = "installed"
 
+    anthropic_apikey = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    openai_model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    anthropic_model = os.environ.get("ANTHROPIC_MODEL", "claude-3-5-haiku-latest")
+    gemini_ready_auth = "oauth" if gemini_oauth else ("api_key" if (gemini_apikey or agy_apikey) else None)
+
     return {
         "codex": {
             "installed": bool(codex_exe),
-            "ready": bool(codex_exe and codex_auth),
+            "ready": bool((codex_exe and codex_auth) or codex_apikey),
             "auth_method": "oauth" if codex_oauth else ("api_key" if codex_apikey else None),
             "account": None,
             "path": codex_exe,
-            "version": _probe_version(codex_exe, "codex") if codex_exe else None,
-            "login_cmd": 'ssh hivemind "codex login"',
+            "version": _probe_version(codex_exe, "codex") if codex_exe else (openai_model if codex_apikey else None),
+            "login_cmd": 'Paste an OpenAI API key in System -> Integrations',
         },
         "gemini": {
             "installed": bool(gemini_exe),
-            "ready": bool(gemini_exe and gemini_auth),
-            "auth_method": "oauth" if gemini_oauth else ("api_key" if gemini_apikey else None),
+            "ready": bool((gemini_exe and gemini_auth) or agy_apikey),
+            "auth_method": gemini_ready_auth,
             "account": _gemini_account_email() if gemini_oauth else None,
             "path": gemini_exe,
-            "version": _probe_version(gemini_exe, "gemini") if gemini_exe else None,
-            "login_cmd": 'ssh hivemind "gemini"',
+            "version": _probe_version(gemini_exe, "gemini") if gemini_exe else (gemini_model if agy_apikey else None),
+            "login_cmd": 'Paste a Gemini API key in System -> Integrations',
+        },
+        "claude": {
+            "installed": False,
+            "ready": anthropic_apikey,
+            "auth_method": "api_key" if anthropic_apikey else None,
+            "account": None,
+            "path": None,
+            "version": anthropic_model if anthropic_apikey else None,
+            "login_cmd": 'Paste an Anthropic API key in System -> Integrations',
         },
         "antigravity": {
             "installed": agy_installed,
@@ -179,6 +196,7 @@ def parse_command(user_msg: str) -> tuple[str | None, str]:
         ("/local ", "local"),
         ("/codex ", "codex"),
         ("/gemini ", "gemini"),
+        ("/claude ", "claude"),
         ("/antigravity ", "antigravity"),
         ("/agy ", "antigravity"),
         ("/deep ", "deep"),
@@ -186,21 +204,28 @@ def parse_command(user_msg: str) -> tuple[str | None, str]:
     for pref, cmd in prefixes:
         if lower.startswith(pref):
             return cmd, s[len(pref):].strip()
-    if lower in {"/local", "/codex", "/gemini", "/antigravity", "/agy", "/deep"}:
+    if lower in {"/local", "/codex", "/gemini", "/claude", "/antigravity", "/agy", "/deep"}:
         return lower.lstrip("/").replace("agy", "antigravity"), ""
     return None, s
+
+
+def pick_cloud_fallback(l2: dict[str, Any]) -> str | None:
+    for pick in ("codex", "gemini", "claude", "antigravity"):
+        if (l2.get(pick) or {}).get("ready"):
+            return pick
+    return None
 
 
 async def classify_route(user_msg: str, recent_history: list[dict[str, str]], auto_route: bool = True) -> dict[str, Any]:
     cmd, clean_msg = parse_command(user_msg)
     if cmd == "remember":
         return {"route": "remember", "clean_msg": clean_msg, "reason": "Explicit /remember command", "explicit": True}
-    if cmd in {"local", "codex", "gemini", "antigravity"}:
+    if cmd in {"local", "codex", "gemini", "claude", "antigravity"}:
         return {"route": cmd, "clean_msg": clean_msg or user_msg, "reason": f"Explicit /{cmd} override", "explicit": True}
     if cmd == "deep":
         l2 = await asyncio.to_thread(get_layer2_status)
-        for pick in ("gemini", "codex", "antigravity"):
-            if l2[pick]["ready"]:
+        for pick in ("gemini", "codex", "claude", "antigravity"):
+            if (l2.get(pick) or {}).get("ready"):
                 return {"route": pick, "clean_msg": clean_msg or user_msg, "reason": f"Explicit /deep -> {pick}", "explicit": True}
         return {"route": "codex", "clean_msg": clean_msg or user_msg, "reason": "Explicit /deep requested", "explicit": True}
 
@@ -377,10 +402,85 @@ async def _run_cli(argv: list[str], prompt: str, env: dict[str, str], *, timeout
     return stdout.decode(errors="replace").strip()
 
 
+async def run_openai_api(system_prompt: str, history: list[dict[str, str]], user_msg: str) -> str:
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("OPENAI_API_KEY not configured")
+    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+    msgs = [
+        {"role": "system", "content": system_prompt},
+        *[{"role": ("assistant" if m.get("role") == "assistant" else "user"), "content": str(m.get("content", ""))} for m in history[-6:]],
+        {"role": "user", "content": user_msg},
+    ]
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        r = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={"model": model, "messages": msgs},
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(f"OpenAI API error ({r.status_code}): {r.text[:160]}")
+    data = r.json()
+    text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    return str(text).strip()
+
+
+async def run_gemini_api(system_prompt: str, history: list[dict[str, str]], user_msg: str) -> str:
+    api_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY not configured")
+    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    contents = [
+        {"role": ("model" if m.get("role") == "assistant" else "user"), "parts": [{"text": str(m.get("content", ""))}]}
+        for m in history[-6:]
+    ]
+    contents.append({"role": "user", "parts": [{"text": user_msg}]})
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        r = await client.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+            json={"systemInstruction": {"parts": [{"text": system_prompt}]}, "contents": contents},
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(f"Gemini API error ({r.status_code}): {r.text[:160]}")
+    data = r.json()
+    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    return "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
+
+
+async def run_anthropic_api(system_prompt: str, history: list[dict[str, str]], user_msg: str) -> str:
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("ANTHROPIC_API_KEY not configured")
+    model = os.environ.get("ANTHROPIC_MODEL", "claude-3-5-haiku-latest").strip() or "claude-3-5-haiku-latest"
+    msgs = [
+        {"role": ("assistant" if m.get("role") == "assistant" else "user"), "content": str(m.get("content", ""))}
+        for m in history[-6:]
+    ]
+    msgs.append({"role": "user", "content": user_msg})
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        r = await client.post(
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01",
+                "Content-Type": "application/json",
+            },
+            json={"model": model, "max_tokens": 1024, "system": system_prompt, "messages": msgs},
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(f"Anthropic API error ({r.status_code}): {r.text[:160]}")
+    data = r.json()
+    blocks = data.get("content") or []
+    return "".join(str(b.get("text", "")) for b in blocks if isinstance(b, dict) and b.get("type") == "text").strip()
+
+
 async def run_codex_cli(system_prompt: str, history: list[dict[str, str]], user_msg: str) -> str:
     env = _cli_env()
     exe = await asyncio.to_thread(shutil.which, "codex", path=env["PATH"])
     if not exe:
+        if os.environ.get("OPENAI_API_KEY", "").strip():
+            return await run_openai_api(system_prompt, history, user_msg)
         raise RuntimeError("codex CLI not installed")
     hist_txt = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in history[-6:])
     full_prompt = f"{system_prompt}\n\n## Recent Timeline\n{hist_txt}\n\nUSER: {user_msg}\n\nRespond directly as Hivemind:"
@@ -397,6 +497,8 @@ async def run_gemini_cli(system_prompt: str, history: list[dict[str, str]], user
         env.pop("GOOGLE_API_KEY", None)
     exe = await asyncio.to_thread(shutil.which, "gemini", path=env["PATH"])
     if not exe:
+        if (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip():
+            return await run_gemini_api(system_prompt, history, user_msg)
         raise RuntimeError("gemini CLI not installed")
     hist_txt = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in history[-6:])
     full_prompt = f"{system_prompt}\n\n## Recent Timeline\n{hist_txt}\n\nUSER: {user_msg}\n\nRespond directly as Hivemind:"

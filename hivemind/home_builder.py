@@ -713,6 +713,71 @@ maintainer: Hivemind Contributors
     (out_dir / ".gitattributes").write_text(
         """*.sh text eol=lf
 Dockerfile text eol=lf
+*.py text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+""",
+        encoding="utf-8",
+    )
+
+    wf_dir = out_dir / ".github" / "workflows"
+    wf_dir.mkdir(parents=True, exist_ok=True)
+    (wf_dir / "docker-image.yml").write_text(
+        """name: Publish Docker Image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hivemind/**"
+      - ".github/workflows/docker-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./hivemind
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 """,
         encoding="utf-8",
     )
@@ -729,6 +794,11 @@ TZ=Europe/Amsterdam
 # When Docker runs on Windows/macOS and HA is on your host/LAN, use host IP or http://host.docker.internal:8123
 HA_URL=http://homeassistant:8123
 HA_TOKEN=
+
+# Cloud AI API Keys (optional — or paste them anytime in System -> Integrations)
+OPENAI_API_KEY=
+GEMINI_API_KEY=
+ANTHROPIC_API_KEY=
 
 # Local AI / Ollama (used automatically with: docker compose --profile local-ai up -d)
 OLLAMA_URL=http://ollama:11434
@@ -835,7 +905,7 @@ Hivemind Zero is a **working smart-home OS template & foundation** built by an I
 | **Light / Cloud-API Mode *(Easiest)*** | Any Docker host — **Windows/macOS PC, Linux VM, mini-PC, spare laptop, or Pi 4/5** (`2 GB RAM`, `2 GB disk`, **no GPU**) | Connect your **ChatGPT/Codex, Gemini, Antigravity, or Claude** subscription or API key — **zero local LLM download required** |
 | **100% Offline Local Mode** | Linux / VM / mini-PC / spare laptop with `8–16 GB RAM` (4 GB+ VRAM GPU optional) | Opt-in local **Ollama** (`--profile local-ai`, ~3.5 GB download) + offline CPU **Piper TTS** |
 
-**How 2-Tier AI Chat (`Ask`) Works:** Every chat message sees your live rooms, lights, climate, sensors, local SQLite memories, and connected member accounts (Google Calendar, Spotify, Steam) — answering fast locally or automatically escalating complex questions to your linked cloud AI.
+**How 2-Tier AI Chat (`Ask`) Works:** Every chat message sees your live rooms, lights, climate, sensors, local SQLite memories, and connected member accounts (Google Calendar, Spotify, Steam) — answering fast via local Ollama or automatically using your **OpenAI, Gemini, or Anthropic API key** (configured directly in **System → Integrations**, zero local LLM required).
 
 ## Choose Your Install Path
 
@@ -855,6 +925,11 @@ docker compose up -d
 ```
 
 Open `http://localhost:8000` — the **Home Setup Wizard** launches automatically on first boot.
+
+Pre-built multi-arch container images (`linux/amd64`, `linux/arm64`) are also published to `ghcr.io/tienssz/hivemind-zero:latest` via GitHub Actions:
+```bash
+docker run -d --name hivemind -p 8000:8000 -v hivemind_data:/data ghcr.io/tienssz/hivemind-zero:latest
+```
 
 **Optional Docker Compose Profiles** *(only pull what you want)*:
 - **Light / Hivemind only *(default)*:** `docker compose up -d`

@@ -59,11 +59,48 @@ export const SetupWizardModal: React.FC<{
     setStep(0);
     if (config) {
       setHomeName(config.profile.home_name || 'My Hivemind Home');
-      setCountry(config.profile.country || 'CUSTOM');
-      setTimezone(config.profile.timezone || 'UTC');
-      setCurrency(config.profile.currency || 'EUR');
-      setTempUnit(config.profile.temperature_unit === 'F' ? 'F' : 'C');
-      setKwhPrice(String(config.profile.kwh_price ?? 0.28));
+      let initCountry = config.profile.country || 'CUSTOM';
+      let initTz = config.profile.timezone || 'UTC';
+      let initCur = config.profile.currency || 'EUR';
+      let initTemp: 'C' | 'F' = config.profile.temperature_unit === 'F' ? 'F' : 'C';
+      let initKwh = String(config.profile.kwh_price ?? 0.28);
+
+      if (!config.profile.setup_completed && initCountry === 'CUSTOM') {
+        try {
+          const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+          const tzMap: Array<[string[], string]> = [
+            [['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Phoenix', 'America/Anchorage', 'Pacific/Honolulu', 'America/Detroit'], 'US'],
+            [['America/Toronto', 'America/Vancouver', 'America/Edmonton', 'America/Winnipeg', 'America/Halifax'], 'CA'],
+            [['Europe/London'], 'GB'],
+            [['Europe/Amsterdam'], 'NL'],
+            [['Europe/Berlin'], 'DE'],
+            [['Europe/Paris'], 'FR'],
+            [['Australia/'], 'AU'],
+            [['Asia/Tokyo'], 'JP'],
+          ];
+          const hit = tzMap.find(([prefixes]) => prefixes.some(px => browserTz === px || (px.endsWith('/') && browserTz.startsWith(px))));
+          if (hit) {
+            const match = presetsList.find(pr => pr.code === hit[1]);
+            if (match) {
+              initCountry = match.code;
+              initTz = browserTz || match.timezone;
+              initCur = match.currency;
+              initTemp = match.temperature_unit;
+              initKwh = String(match.kwh_price);
+            }
+          } else if (browserTz) {
+            initTz = browserTz;
+          }
+        } catch {
+          // Ignore environments without Intl timezone support.
+        }
+      }
+
+      setCountry(initCountry);
+      setTimezone(initTz);
+      setCurrency(initCur);
+      setTempUnit(initTemp);
+      setKwhPrice(initKwh);
       setSelectedPreset(config.architecture.preset_id || 'house_2f');
     }
     apiFetch<{ members: MemberItem[] }>('/api/members', { cache: 'no-store' })

@@ -619,22 +619,28 @@ export const IntegrationsHub: React.FC<{
         </div>
 
         {/* AI Engines compact row */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-          {(['codex', 'gemini', 'antigravity'] as const).map(p => {
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
+          {([
+            { id: 'codex', label: 'OpenAI / Codex' },
+            { id: 'gemini', label: 'Google Gemini' },
+            { id: 'claude', label: 'Anthropic Claude' },
+            { id: 'antigravity', label: 'Antigravity' },
+          ] as const).map(({ id: p, label }) => {
             const info = l2[p];
+            const showOAuth = p !== 'antigravity' && p !== 'claude' && Boolean(info?.installed);
             return (
               <div key={p} className="rounded-2xl bg-[#101217] border border-white/[0.07] p-5 flex flex-col justify-between gap-4">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[14px] font-semibold text-[#F4F6F9] capitalize">{p} AI</h3>
-                    <StatusDot ok={Boolean(info?.ready)} label={info?.ready ? 'Ready' : 'Sign In'} />
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-[14px] font-semibold text-[#F4F6F9]">{label}</h3>
+                    <StatusDot ok={Boolean(info?.ready)} label={info?.ready ? 'Ready' : 'Add Key'} />
                   </div>
                   <p className="text-[12px] text-[#9097A6] mt-1">
                     {info?.account || authMethodLabel(info?.auth_method)}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {p !== 'antigravity' && (
+                  {showOAuth && (
                     <button type="button" onClick={() => void startOAuth(p)} className={btn}>
                       OAuth Login
                     </button>
@@ -1061,6 +1067,12 @@ export const IntegrationsHub: React.FC<{
               <span className="block text-[11px] text-[#9097A6]">Studio TTS · Auto-fallback</span>
             </button>
           </div>
+
+          {vProvider === 'piper' && (
+            <p className="rounded-xl border border-white/[0.08] bg-[#161921] px-3.5 py-2.5 text-[12px] text-[#9097A6]">
+              Local Piper uses a local Piper TTS HTTP server on port <code>8002</code>. In Docker without Piper running, switch to ElevenLabs for instant cloud TTS.
+            </p>
+          )}
 
           {vProvider === 'elevenlabs' && (
             <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#161921] p-3.5">

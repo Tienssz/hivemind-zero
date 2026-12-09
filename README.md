@@ -19,7 +19,7 @@ Hivemind Zero is a **working smart-home OS template & foundation** built by an I
 | **Light / Cloud-API Mode *(Easiest)*** | Any Docker host — **Windows/macOS PC, Linux VM, mini-PC, spare laptop, or Pi 4/5** (`2 GB RAM`, `2 GB disk`, **no GPU**) | Connect your **ChatGPT/Codex, Gemini, Antigravity, or Claude** subscription or API key — **zero local LLM download required** |
 | **100% Offline Local Mode** | Linux / VM / mini-PC / spare laptop with `8–16 GB RAM` (4 GB+ VRAM GPU optional) | Opt-in local **Ollama** (`--profile local-ai`, ~3.5 GB download) + offline CPU **Piper TTS** |
 
-**How 2-Tier AI Chat (`Ask`) Works:** Every chat message sees your live rooms, lights, climate, sensors, local SQLite memories, and connected member accounts (Google Calendar, Spotify, Steam) — answering fast locally or automatically escalating complex questions to your linked cloud AI.
+**How 2-Tier AI Chat (`Ask`) Works:** Every chat message sees your live rooms, lights, climate, sensors, local SQLite memories, and connected member accounts (Google Calendar, Spotify, Steam) — answering fast via local Ollama or automatically using your **OpenAI, Gemini, or Anthropic API key** (configured directly in **System → Integrations**, zero local LLM required).
 
 ## Choose Your Install Path
 
@@ -39,6 +39,11 @@ docker compose up -d
 ```
 
 Open `http://localhost:8000` — the **Home Setup Wizard** launches automatically on first boot.
+
+Pre-built multi-arch container images (`linux/amd64`, `linux/arm64`) are also published to `ghcr.io/tienssz/hivemind-zero:latest` via GitHub Actions:
+```bash
+docker run -d --name hivemind -p 8000:8000 -v hivemind_data:/data ghcr.io/tienssz/hivemind-zero:latest
+```
 
 **Optional Docker Compose Profiles** *(only pull what you want)*:
 - **Light / Hivemind only *(default)*:** `docker compose up -d`
