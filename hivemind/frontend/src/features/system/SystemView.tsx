@@ -109,6 +109,13 @@ export const SystemView: React.FC = () => {
     setAuthState(d);
   };
 
+  const showReleases = !homeConfig?.blank_slate_mode;
+  useEffect(() => {
+    if (!showReleases && systemSubTab === 'releases') {
+      setSystemSubTab('health');
+    }
+  }, [showReleases, systemSubTab, setSystemSubTab]);
+
   const services = status?.services || [];
   const docker = status?.docker || [];
   const l2 = status?.layers?.layer2_status || {};
@@ -145,7 +152,7 @@ export const SystemView: React.FC = () => {
             { value: 'health', label: 'Health' },
             { value: 'network', label: 'Network' },
             { value: 'integrations', label: 'Integrations' },
-            { value: 'releases', label: 'Releases' },
+            ...(showReleases ? [{ value: 'releases' as const, label: 'Releases' }] : []),
             { value: 'preferences', label: 'Endpoints' },
           ]}
         />
@@ -513,9 +520,11 @@ export const SystemView: React.FC = () => {
         />
       )}</SegmentPanel>
 
-      <SegmentPanel group={tabsId} name="releases" active={systemSubTab === 'releases'}>{() => (
-        <ReleasesPanel hostIp={hostIp} showToast={showToast} />
-      )}</SegmentPanel>
+      {showReleases && (
+        <SegmentPanel group={tabsId} name="releases" active={systemSubTab === 'releases'}>{() => (
+          <ReleasesPanel hostIp={hostIp} showToast={showToast} />
+        )}</SegmentPanel>
+      )}
 
       {/* ENDPOINTS & SHORTCUTS */}
       <SegmentPanel group={tabsId} name="preferences" active={systemSubTab === 'preferences'}>{() => (

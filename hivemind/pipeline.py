@@ -419,6 +419,10 @@ class PipelineManager:
                         rc, out = 0, "Scheduled hivemind-director restart after committing run.\n"
                         should_restart = True
                     else:
+                        if not Path(step["cwd"]).is_dir():
+                            raise FileNotFoundError(
+                                f"Workspace directory not found ({step['cwd']}) — local CI/CD runs only on a host checkout."
+                            )
                         rc, out = await self._run_cmd(step["cmd"], step["cwd"], int(step.get("timeout", 300)))
 
                     logs.append(out if out.endswith("\n") else out + "\n")
@@ -435,6 +439,11 @@ class PipelineManager:
                     steps_state[idx]["status"] = "passed"
                     self.store.update_run(run_id, status="running", steps=steps_state, log_text="".join(logs))
             except Exception as exc:
+                for st in steps_state:
+                    if st.get("status") == "running":
+                        st["status"] = "failed"
+                    elif st.get("status") == "pending":
+                        st["status"] = "skipped"
                 final_status = "failed"
                 should_restart = False
                 logs.append(f"!! Pipeline exception: {exc}\n")
