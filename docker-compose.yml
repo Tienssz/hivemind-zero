@@ -7,18 +7,22 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - HIVEMIND_BLANK_SLATE=1
       - DIRECTOR_DB_PATH=/data/director.db
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - hivemind_data:/data
-    depends_on:
-      - ollama
 
+  # Optional smart-home stack (Linux host networking for mDNS / Matter discovery;
+  # on Windows/macOS Docker Desktop, connect to an existing HA/HAOS box or map port 8123:8123).
   homeassistant:
     image: ghcr.io/home-assistant/home-assistant:stable
     container_name: hivemind-homeassistant
+    profiles: ["smarthome", "full"]
     restart: unless-stopped
     network_mode: host
     volumes:
@@ -27,14 +31,17 @@ services:
   matter-server:
     image: ghcr.io/home-assistant-libs/python-matter-server:stable
     container_name: hivemind-matter-server
+    profiles: ["smarthome", "full"]
     restart: unless-stopped
     network_mode: host
     volumes:
       - matter_data:/data
 
+  # Optional ~3.5 GB local LLM engine (skip on light / cloud-API setups).
   ollama:
     image: ollama/ollama:latest
     container_name: hivemind-ollama
+    profiles: ["local-ai", "full"]
     restart: unless-stopped
     ports:
       - "11434:11434"

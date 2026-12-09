@@ -450,7 +450,7 @@
   </div>
   <select aria-label="Jump to section" onchange="if(this.value) location.hash=this.value;">
     <option value="#overview">00 · Overview</option>
-    <option value="#hardware">01 · Spare Laptop Server</option>
+    <option value="#hardware">01 · Host &amp; Requirements</option>
     <option value="#ssh">02 · Passwordless SSH</option>
     <option value="#install">03 · Install &amp; UI Tour</option>
     <option value="#ai-dev">04 · Develop With AI</option>
@@ -477,7 +477,7 @@
       <nav class="nav" aria-label="Manual Chapters">
         <div class="nav-group-label">Foundations</div>
         <a href="#overview"><span class="nav-num">00</span>Why &amp; Architecture</a>
-        <a href="#hardware"><span class="nav-num">01</span>Spare Laptop Server</a>
+        <a href="#hardware"><span class="nav-num">01</span>Host &amp; Requirements</a>
         <a href="#ssh"><span class="nav-num">02</span>Passwordless SSH</a>
 
         <div class="nav-group-label">Hivemind Portal</div>
@@ -499,7 +499,7 @@
 
     <div class="sidebar-foot">
       <div class="pill"><span class="dot-green"></span> Local-First · MIT</div>
-      <p style="margin:10px 0 0;color:var(--dim);">Zero cloud lock-in. Runs offline on any spare laptop or HAOS box.</p>
+      <p style="margin:10px 0 0;color:var(--dim);">Zero cloud lock-in. Runs in Docker on Windows, macOS, Linux, a VM, spare laptop, or HAOS.</p>
     </div>
   </aside>
 
@@ -507,24 +507,23 @@
     <!-- HERO / OVERVIEW -->
     <section id="overview" class="hero">
       <span class="pill"><span class="dot-sky"></span> Open-Source Smart Home Command Center</span>
-      <h1>From Spare Laptop to an AI-Managed Home Server</h1>
+      <h1>From Any Docker Host or Spare Laptop to an AI-Managed Home Server</h1>
       <p>
-        Hivemind Zero turns an old laptop or mini-PC into a quiet, local-first smart home brain integrated with
-        Home Assistant, spatial floor plans, offline voice (Piper TTS) or ElevenLabs, local automations, and an
-        Android TV/phone companion. Even better: once SSH is configured, your favorite AI coding assistant becomes a
+        Hivemind Zero runs cleanly in Docker on Windows, macOS, a Linux VM, a mini-PC, an old laptop, or Home Assistant OS &mdash; turning your hardware into a quiet, local-first smart home brain with spatial floor plans, offline voice (Piper TTS) or ElevenLabs, local automations, and an
+        Android TV/phone companion. Even better: once SSH is configured on a server/VM, your favorite AI coding assistant becomes a
         full-time systems engineer for your house.
       </p>
 
       <div class="grid-3">
         <div class="stat-card">
-          <div class="k">Hardware Budget</div>
-          <div class="v">$0 Spare Laptop</div>
-          <div class="s">Uses ~6–12W at idle with a built-in battery UPS against brief power cuts.</div>
+          <div class="k">Host Options</div>
+          <div class="v">Docker / VM / Laptop</div>
+          <div class="s">Test in minutes on Windows/macOS Docker Desktop, deploy on a VM, or repurpose a ~$0 laptop with built-in battery UPS.</div>
         </div>
         <div class="stat-card">
           <div class="k">AI Mode</div>
           <div class="v">Local OR Cloud API</div>
-          <div class="s">Run 100% offline with Ollama, or skip local LLMs and link your ChatGPT, Gemini, Claude, or Antigravity account.</div>
+          <div class="s">Start light in ~1 min with zero local LLM, opt into offline Ollama anytime, or link ChatGPT, Gemini, Claude, or Antigravity.</div>
         </div>
         <div class="stat-card">
           <div class="k">Workflow</div>
@@ -534,12 +533,13 @@
       </div>
     </section>
 
-    <!-- CHAPTER 1: HARDWARE & UBUNTU SERVER -->
+    <!-- CHAPTER 1: HOST & UBUNTU SERVER -->
     <section id="hardware" class="chapter">
       <div class="chapter-tag">Chapter 01</div>
-      <h2>Turn Any Spare Laptop Into a 24/7 Ubuntu Server</h2>
+      <h2>Pick Your Host (Windows/macOS, VM, or Dedicated 24/7 Spare Laptop)</h2>
       <p class="lead">
-        A used ThinkPad, Dell Precision/Latitude, mini-PC, or Raspberry Pi works great. Hivemind Zero is a modular template &amp; foundation — you do <strong>not</strong> need an expensive GPU if you link an existing cloud AI subscription or API.
+        Want to try Hivemind Zero right now on your main Windows PC, Mac, or Linux VM? Jump straight to <strong>Docker Compose</strong> in Chapter 03.
+        Ready for an always-on home server? Any VM, mini-PC, Pi 4/5, or used ThinkPad/Dell laptop works great &mdash; and you do <strong>not</strong> need a GPU when using a cloud AI key.
       </p>
 
       <div class="card">
@@ -554,21 +554,21 @@
           </thead>
           <tbody>
             <tr>
-              <td><strong>Light / Cloud-API Mode</strong> <em>(No GPU)</em></td>
-              <td>Any 64-bit laptop, mini-PC, or Pi 4/5 &middot; <strong>2 GB RAM</strong> &middot; 10 GB disk</td>
-              <td>Link your existing <strong>ChatGPT / Codex, Gemini, Antigravity, or Claude</strong> API or subscription &mdash; local LLM completely optional.</td>
+              <td><strong>Light / Cloud-API Mode</strong> <em>(No GPU, Default)</em></td>
+              <td>Any Docker host (Windows/macOS PC, Linux VM, mini-PC, spare laptop, or Pi 4/5) &middot; <strong>2 GB RAM</strong> &middot; 2 GB disk</td>
+              <td>Boots just Hivemind in under a minute. Link your existing <strong>ChatGPT / Codex, Gemini, Antigravity, or Claude</strong> API or subscription &mdash; zero local LLM download required.</td>
             </tr>
             <tr>
               <td><strong>100% Offline Local Mode</strong></td>
-              <td>Spare laptop / mini-PC &middot; <strong>8&ndash;16 GB RAM</strong> &middot; optional 4 GB+ VRAM GPU</td>
-              <td>Runs local <strong>Ollama</strong> (<code>qwen2.5:3b</code>, <code>moondream</code>) + zero-cost CPU <strong>Piper TTS</strong> with zero internet required.</td>
+              <td>Linux / VM / mini-PC / spare laptop &middot; <strong>8&ndash;16 GB RAM</strong> &middot; optional 4 GB+ VRAM GPU</td>
+              <td>Opt-in local <strong>Ollama</strong> (<code>--profile local-ai</code>, ~3.5 GB) + zero-cost CPU <strong>Piper TTS</strong> with zero internet required.</td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <div class="card">
-        <h3>1. Flash Minimal Ubuntu Server LTS</h3>
+        <h3>Dedicated 24/7 Spare Laptop / VM Path &mdash; 1. Flash Minimal Ubuntu Server LTS</h3>
         <ol>
           <li>Download <strong>Ubuntu Server 24.04 LTS</strong> (or newer LTS) and flash it to a USB stick using Raspberry Pi Imager or Balena Etcher.</li>
           <li>Boot the laptop from USB (<code>F12</code> / <code>F11</code> / <code>Esc</code> at power-on) and select the minimal server install.</li>
@@ -691,30 +691,43 @@ sudo systemctl restart systemd-logind</code></pre>
       <div class="chapter-tag">Chapter 03</div>
       <h2>Install &amp; Tour Hivemind Zero</h2>
       <p class="lead">
-        Choose the installation path that matches your setup: 1-click inside Home Assistant OS, or Docker Compose on your Ubuntu server.
+        Choose the installation path that matches your setup: 1-click inside Home Assistant OS, or Docker Compose on Windows, macOS, a Linux VM, mini-PC, or Ubuntu server.
       </p>
 
       <div class="card">
         <div class="tab-group" data-tabs>
           <div class="tab-bar" role="tablist">
-            <button class="tab-btn active" type="button" data-tab="docker">Option A · Docker Compose (Ubuntu Server)</button>
+            <button class="tab-btn active" type="button" data-tab="docker">Option A · Docker Compose (Windows / macOS / Linux / VM)</button>
             <button class="tab-btn" type="button" data-tab="haos">Option B · Home Assistant OS Add-on</button>
           </div>
 
           <div class="tab-panel active" data-panel="docker">
-            <p>Install Docker on your Ubuntu server, clone the sanitized open-source release, copy <code>.env.example</code>, and boot:</p>
+            <p>Install Docker Desktop (Windows/macOS) or Docker Engine (Linux/VM), clone the repo, and boot &mdash; no <code>.env</code> copy or multi-GB Ollama download required:</p>
             <div class="code-wrap">
               <div class="code-head">
-                <span>Run on hivemind over SSH</span>
+                <span>Run on Windows PowerShell, macOS, Linux, or VM</span>
                 <button class="copy-btn" type="button" data-copy>Copy</button>
               </div>
-              <pre><code>git clone https://github.com/Tienssz/hivemind-zero.git ~/hivemind
-cd ~/hivemind
-cp .env.example .env
-# Edit .env: add HA_URL + Long-Lived HA_TOKEN (or start blank-slate first!)
-docker compose up -d --build</code></pre>
+              <pre><code>git clone https://github.com/Tienssz/hivemind-zero.git
+cd hivemind-zero
+docker compose up -d</code></pre>
             </div>
-            <p>Open <code>http://192.168.1.50:8000</code> in any browser on your home Wi-Fi.</p>
+            <p>Optional Docker Compose profiles (add only what you want):</p>
+            <div class="code-wrap">
+              <div class="code-head">
+                <span>Optional Profiles (Local Ollama / HA + Matter / Full Stack)</span>
+                <button class="copy-btn" type="button" data-copy>Copy</button>
+              </div>
+              <pre><code># Opt-in Local Ollama (~3.5 GB) — set OLLAMA_URL=http://ollama:11434 in .env:
+docker compose --profile local-ai up -d
+
+# Opt-in Home Assistant + Matter (Linux host network):
+docker compose --profile smarthome up -d
+
+# Everything together:
+docker compose --profile full up -d</code></pre>
+            </div>
+            <p>Open <code>http://localhost:8000</code> (or <code>http://&lt;server-ip&gt;:8000</code> from another device on your LAN) to launch the Setup Wizard.</p>
           </div>
 
           <div class="tab-panel" data-panel="haos">
@@ -1025,3 +1038,4 @@ docker compose up -d --build</code></pre>
 </script>
 </body>
 </html>
+
