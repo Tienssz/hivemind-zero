@@ -34,7 +34,9 @@ export function apiJson<T = unknown>(url: string, method: 'POST' | 'PUT' | 'DELE
 }
 
 export function getHostIp(statusHostIp?: string): string {
-  return statusHostIp || window.location.hostname || '192.168.1.100';
+  const clean = (statusHostIp || '').trim();
+  if (clean && clean !== '192.168.1.100') return clean;
+  return window.location.hostname || 'localhost';
 }
 
 export function fmtUptime(sec?: number): string {

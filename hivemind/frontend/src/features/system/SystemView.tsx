@@ -525,11 +525,22 @@ export const SystemView: React.FC = () => {
               <Shield className="w-4 h-4 text-[#9097A6]" />
               <span>Endpoints &amp; MCP Config</span>
             </h2>
-            {[
-              { label: 'Hivemind Portal', val: `http://${hostIp}:8000` },
-              { label: 'CineMind Server', val: `http://${hostIp}:7314` },
-              { label: 'Sovereign Memory MCP', val: `http://${hostIp}:8001/mcp/` },
-            ].map(ep => (
+            {(() => {
+              const blankSlate = Boolean(homeConfig?.blank_slate_mode);
+              const portalUrl = blankSlate
+                ? (typeof window !== 'undefined' ? window.location.origin : `http://${hostIp}:8000`)
+                : `http://${hostIp}:8000`;
+              const hasCineMind = Boolean(cinemind?.available || !blankSlate);
+              const hasStandaloneVault = Boolean(services.some(s => s.name === 'Memory Vault' && s.url) || !blankSlate);
+              const eps = [
+                { label: 'Hivemind Portal', val: portalUrl },
+                ...(hasCineMind ? [{ label: 'CineMind Server', val: `http://${hostIp}:7314` }] : []),
+                hasStandaloneVault
+                  ? { label: 'Sovereign Memory MCP', val: `http://${hostIp}:8001/mcp/` }
+                  : { label: 'Memory Vault', val: 'Embedded SQLite (/data/director.db)' },
+              ];
+              return eps;
+            })().map(ep => (
               <div key={ep.label} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#161921]">
                 <div className="min-w-0">
                   <div className="text-[11.5px] text-[#9097A6]">{ep.label}</div>
@@ -654,7 +665,12 @@ export const SystemView: React.FC = () => {
             </h2>
             <div className="space-y-2 text-[13px] text-[#9097A6]">
               {[
-                { key: '⌘K / Ctrl+K', desc: 'Open global command palette' },
+                {
+                  key: (typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent))
+                    ? '⌘K'
+                    : 'Ctrl+K',
+                  desc: 'Open global command palette',
+                },
                 { key: '1 · 2 · 3 · 4', desc: 'Switch Home / Ask / Memory / System' },
                 { key: 'Esc', desc: 'Close inspector, modal, or StandBy' },
               ].map(s => (

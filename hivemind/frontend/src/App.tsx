@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Brain, Command, HeartPulse, Home, MessageSquare, Moon, Settings, Workflow } from 'lucide-react';
+import { Brain, Command, HeartPulse, Home, MessageSquare, Moon, Search, Settings, Workflow } from 'lucide-react';
 import { HivemindProvider, useHivemind } from './lib/store';
 import type { NavTab } from './lib/types';
 import { TriadMark } from './components/TriadMark';
@@ -144,17 +144,22 @@ const Shell: React.FC = () => {
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => setCommandPaletteOpen(true)}
-            className="mt-6 w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#101217] border border-white/[0.07] text-[12.5px] text-[#9097A6] hover:text-[#F4F6F9] transition-colors cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Command className="w-3.5 h-3.5" />
-              <span>Quick Find</span>
-            </span>
-            <kbd className="text-[10.5px] text-[#9097A6]">⌘K</kbd>
-          </button>
+          {(() => {
+            const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+            return (
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                className="mt-6 w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#101217] border border-white/[0.07] text-[12.5px] text-[#9097A6] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  {isMac ? <Command className="w-3.5 h-3.5" /> : <Search className="w-3.5 h-3.5" />}
+                  <span>Quick Find</span>
+                </span>
+                <kbd className="text-[10.5px] text-[#9097A6]">{isMac ? '⌘K' : 'Ctrl+K'}</kbd>
+              </button>
+            );
+          })()}
         </div>
 
         <div className="space-y-2 pt-4 border-t border-white/[0.06]">

@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiFetch, apiJson } from '../../lib/api';
+import { useHivemind } from '../../lib/store';
 import { pollWhileVisible } from '../../lib/visible-poll';
 import { StatusDot } from '../../components/ui';
 import type { BlankSlateExportResult, BlankSlateStatus } from '../../lib/types';
@@ -121,8 +122,12 @@ export const ReleasesPanel: React.FC<{
   const [starting, setStarting] = useState<string | null>(null);
   const [blankSlate, setBlankSlate] = useState<BlankSlateStatus | null>(null);
   const [exportingZero, setExportingZero] = useState(false);
-
-  const installUrl = `http://${hostIp}:8000/app`;
+  const { homeConfig } = useHivemind();
+  const blankSlateMode = Boolean(homeConfig?.blank_slate_mode);
+  const portalBase = blankSlateMode
+    ? (typeof window !== 'undefined' ? window.location.origin : `http://${hostIp}:8000`)
+    : `http://${hostIp}:8000`;
+  const installUrl = `${portalBase}/app`;
 
   useEffect(() => {
     let active = true;
@@ -254,8 +259,9 @@ export const ReleasesPanel: React.FC<{
       </div>
 
       {/* Target Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {[
+      {(() => {
+        const hasCineMind = Boolean(repos?.cinemind?.present || !blankSlateMode);
+        const targetCards = [
           {
             key: 'director' as const,
             title: 'Director Portal & API',
@@ -264,14 +270,14 @@ export const ReleasesPanel: React.FC<{
             desc: 'Runs py_compile, Python tests, tsc, Vite build, JS tests → restarts Director.',
             action: 'Test & Deploy',
           },
-          {
+          ...(hasCineMind ? [{
             key: 'cinemind' as const,
             title: 'CineMind Server & TV UI',
             icon: <Tv className="w-4 h-4 text-purple-400" />,
             repo: repos?.cinemind,
             desc: 'Runs npm test → rebuilds CineMind Docker → updates Samsung TV web UI live.',
             action: 'Test & Deploy',
-          },
+          }] : []),
           {
             key: 'android' as const,
             title: 'Hivemind Android APK',
@@ -280,7 +286,10 @@ export const ReleasesPanel: React.FC<{
             desc: 'Compiles & signs release APK inside Docker, verifies SHA-256 → publishes to /app.',
             action: 'Build APK',
           },
-        ].map(card => (
+        ];
+        return (
+      <div className={`grid grid-cols-1 ${targetCards.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'} gap-4`}>
+        {targetCards.map(card => (
           <div key={card.key} className="rounded-2xl bg-[#101217] border border-white/[0.07] p-5 flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -315,9 +324,15 @@ export const ReleasesPanel: React.FC<{
           </div>
         ))}
       </div>
+        );
+      })()}
 
       {/* Android & Samsung TV Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {(() => {
+        const hasCineMind = Boolean(repos?.cinemind?.present || !blankSlateMode);
+        const isLocalhost = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+        return (
+      <div className={`grid grid-cols-1 ${hasCineMind ? 'lg:grid-cols-2' : ''} gap-4`}>
         <div className="rounded-2xl bg-[#101217] border border-white/[0.07] p-5 flex flex-wrap items-center gap-5">
           {qrDataUri && (
             <div className="rounded-xl border border-white/[0.08] bg-[#101217] p-2 shrink-0">
@@ -334,6 +349,7 @@ export const ReleasesPanel: React.FC<{
             </div>
             <p className="text-[12px] text-[#9097A6]">
               Scan with your phone camera or open <code className="text-[#C2C7D0]">{installUrl}</code> to sideload directly—no Play Store needed. In-app auto-updater notifies on new builds.
+              {isLocalhost && blankSlateMode ? ' (Open this portal via your LAN IP for phones to reach it.)' : ''}
             </p>
             {android?.apk_exists && (
               <p className="text-[11.5px] font-mono text-[#9097A6]">
@@ -353,6 +369,7 @@ export const ReleasesPanel: React.FC<{
           </div>
         </div>
 
+        {hasCineMind && (
         <div className="rounded-2xl bg-[#101217] border border-white/[0.07] p-5 flex flex-col justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -378,7 +395,10 @@ export const ReleasesPanel: React.FC<{
             </a>
           </div>
         </div>
+        )}
       </div>
+        );
+      })()}
 
       {/* Hivemind Zero Blank-Slate Open-Source Exporter */}
       <div className="rounded-2xl bg-[#101217] border border-white/[0.07] p-5 space-y-3">

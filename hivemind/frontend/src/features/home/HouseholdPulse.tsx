@@ -56,7 +56,7 @@ function fmtEventTime(iso: string, allDay?: boolean): string {
 }
 
 export const HouseholdPulse: React.FC = () => {
-  const { setActiveTab, setSystemSubTab } = useHivemind();
+  const { setActiveTab, setSystemSubTab, cinemind, homeConfig } = useHivemind();
   const [feed, setFeed] = useState<SharedFeedResponse | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -154,7 +154,7 @@ export const HouseholdPulse: React.FC = () => {
                   <p className="text-[11.5px] text-[#9097A6]">
                     {m.shared_providers.length
                       ? `Sharing ${m.shared_providers.length} integration${m.shared_providers.length > 1 ? 's' : ''}`
-                      : m.cinemind_profile
+                      : (cinemind?.available || !homeConfig?.blank_slate_mode) && m.cinemind_profile
                         ? `${m.role} · CineMind: ${m.cinemind_profile}`
                         : m.role}
                   </p>

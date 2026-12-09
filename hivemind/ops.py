@@ -519,12 +519,20 @@ def generate_improvements_report(
 
     if not recs:
         if onboarding_cooldown:
-            recs.append({
-                "priority": "P2",
-                "area": "Onboarding",
-                "title": "Finish setup & link an AI or Home Assistant integration",
-                "detail": "Live latency and error improvement checks activate once setup is completed and Home Assistant or an AI engine (local Ollama or cloud API) is connected.",
-            })
+            if not setup_completed:
+                recs.append({
+                    "priority": "P2",
+                    "area": "Onboarding",
+                    "title": "Complete the Home Setup Wizard",
+                    "detail": "Open the Home Setup Wizard to configure your region, household members, and floor plan.",
+                })
+            else:
+                recs.append({
+                    "priority": "P3",
+                    "area": "Onboarding",
+                    "title": "Optional: link an AI key or Home Assistant",
+                    "detail": "Setup is complete. Connect an OpenAI, Gemini, or Claude API key — or Home Assistant — in System → Integrations whenever you are ready to activate live telemetry checks.",
+                })
         else:
             recs.append({
                 "priority": "P2",

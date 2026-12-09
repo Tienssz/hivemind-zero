@@ -569,7 +569,7 @@ async def _collect_status() -> dict[str, Any]:
 
     return {
         **results[15],
-        "host_ip": HOST_IP,
+        "host_ip": "" if (blank_slate and not os.environ.get("HIVEMIND_IP", "").strip()) else HOST_IP,
         "primary_ssid": primary_ssid,
         "mac": "00:00:00:00:00:01",
         "timestamp": now_iso(),

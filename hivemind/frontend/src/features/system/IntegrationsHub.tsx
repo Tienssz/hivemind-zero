@@ -19,6 +19,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { apiFetch, apiJson } from '../../lib/api';
+import { useHivemind } from '../../lib/store';
 import { Sheet, StatusDot } from '../../components/ui';
 import type {
   CinemindSummary,
@@ -152,6 +153,9 @@ export const IntegrationsHub: React.FC<{
   onOpenAuthModal,
   showToast,
 }) => {
+  const { homeConfig } = useHivemind();
+  const blankSlate = Boolean(homeConfig?.blank_slate_mode);
+  const voiceSvcOk = Boolean(status?.services?.some(s => s.name === 'Voice Engine' && s.ok));
   const [members, setMembers] = useState<HouseholdMember[]>([]);
   const [providers, setProviders] = useState<ProviderSpec[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
@@ -548,21 +552,26 @@ export const IntegrationsHub: React.FC<{
                 <h3 className="text-[14px] font-semibold text-[#F4F6F9]">UniFi Network</h3>
                 <StatusDot
                   ok={Boolean(unifi?.connected)}
-                  label={unifi?.connected ? `${unifi.aps?.length ?? 0} APs · ${unifi.clients?.length ?? 0} Wi-Fi` : 'Offline'}
+                  label={unifi?.connected ? `${unifi.aps?.length ?? 0} APs · ${unifi.clients?.length ?? 0} Wi-Fi` : 'Not configured'}
                 />
               </div>
               <p className="text-[12px] text-[#9097A6] mt-1">Wi-Fi client telemetry &amp; AP radio management</p>
             </div>
-            <a
-              href={`https://${hostIp}:8443`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[12px] text-[#38BDF8] hover:underline self-start"
-            >
-              <Wifi className="w-3.5 h-3.5" /> Open UniFi Console <ExternalLink className="w-3 h-3" />
-            </a>
+            {unifi?.connected ? (
+              <a
+                href={`https://${hostIp}:8443`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[12px] text-[#38BDF8] hover:underline self-start"
+              >
+                <Wifi className="w-3.5 h-3.5" /> Open UniFi Console <ExternalLink className="w-3 h-3" />
+              </a>
+            ) : (
+              <span className="text-[11.5px] text-[#9097A6]">Configure UNIFI_HOST &amp; UNIFI_API_KEY in .env</span>
+            )}
           </div>
 
+          {(!blankSlate || Boolean(cinemind?.available)) && (
           <div className="rounded-2xl bg-[#101217] border border-white/[0.07] p-5 flex flex-col justify-between gap-4">
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -580,6 +589,7 @@ export const IntegrationsHub: React.FC<{
               <Tv className="w-3.5 h-3.5" /> Open CineMind <ExternalLink className="w-3 h-3" />
             </a>
           </div>
+          )}
 
           <div className="rounded-2xl bg-[#101217] border border-white/[0.07] p-5 flex flex-col justify-between gap-4">
             <div>
@@ -604,8 +614,14 @@ export const IntegrationsHub: React.FC<{
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-[14px] font-semibold text-[#F4F6F9]">Voice Engine (TTS)</h3>
                 <StatusDot
-                  ok={true}
-                  label={voiceSettings?.active_provider === 'elevenlabs' ? 'ElevenLabs Studio' : 'Local Piper (Free)'}
+                  ok={Boolean(voiceSettings?.elevenlabs_configured) || voiceSvcOk}
+                  label={
+                    voiceSettings?.active_provider === 'elevenlabs' && voiceSettings?.elevenlabs_configured
+                      ? 'ElevenLabs Studio'
+                      : voiceSvcOk
+                        ? 'Local Piper (Free)'
+                        : 'Not Configured'
+                  }
                 />
               </div>
               <p className="text-[12px] text-[#9097A6] mt-1">
@@ -729,8 +745,12 @@ export const IntegrationsHub: React.FC<{
                   </div>
                   <div className="flex flex-wrap gap-2 mt-1 text-[11.5px] text-[#9097A6]">
                     <span>HA Person: {activeMember.ha_person || 'Not linked'}</span>
-                    <span>·</span>
-                    <span>CineMind: {activeMember.cinemind_profile || 'Not linked'}</span>
+                    {(!blankSlate || Boolean(cinemind?.available)) && (
+                      <>
+                        <span>·</span>
+                        <span>CineMind: {activeMember.cinemind_profile || 'Not linked'}</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -771,7 +791,7 @@ export const IntegrationsHub: React.FC<{
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {providers.map(spec => {
+              {providers.filter(spec => !blankSlate || Boolean(cinemind?.available) || spec.id !== 'cinemind').map(spec => {
                 const state = activeMember.integrations?.[spec.id];
                 const connected = Boolean(state && state.enabled);
                 return (
@@ -1165,7 +1185,8 @@ export const IntegrationsHub: React.FC<{
               <button
                 type="button"
                 onClick={() => void testVoicePlayback()}
-                disabled={Boolean(busyKey)}
+                disabled={Boolean(busyKey) || (vProvider === 'piper' && !voiceSvcOk)}
+                title={vProvider === 'piper' && !voiceSvcOk ? 'Start a local Piper server on :8002 or switch to ElevenLabs to test voice' : undefined}
                 className={btn}
               >
                 <Volume2 className="w-3.5 h-3.5" /> Test Voice

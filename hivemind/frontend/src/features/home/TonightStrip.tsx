@@ -6,6 +6,7 @@ import { apiJson, getHostIp } from '../../lib/api';
 export const TonightStrip: React.FC = () => {
   const {
     status,
+    homeConfig,
     unifi,
     cameras,
     cinemind,
@@ -35,6 +36,10 @@ export const TonightStrip: React.FC = () => {
   const goOnline = Boolean(g2?.online);
   const streamCount = Object.keys(g2?.streams || {}).length + (cameras?.ha_cameras || []).length;
   const sm = unifi?.summary;
+  const blankSlate = Boolean(homeConfig?.blank_slate_mode);
+  const showCineMind = Boolean(cinemind?.available || !blankSlate);
+  const showCameras = Boolean(goOnline || streamCount > 0 || !blankSlate);
+  const showWifi = Boolean(unifi?.connected || !blankSlate);
 
   const triggerMovieNight = async (dryRun: boolean) => {
     setBusyMovie(true);
@@ -62,10 +67,14 @@ export const TonightStrip: React.FC = () => {
     }
   };
 
+  if (!showCineMind && !showCameras && !showWifi) return null;
+
+  const hasRight = showCameras || showWifi;
   return (
     <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
       {/* CineMind & Movie Night */}
-      <div className="lg:col-span-7 rounded-2xl bg-[#101217] border border-white/[0.07] p-4 sm:p-5">
+      {showCineMind && (
+      <div className={`${hasRight ? 'lg:col-span-7' : 'lg:col-span-12'} rounded-2xl bg-[#101217] border border-white/[0.07] p-4 sm:p-5`}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2">
             <Film className="w-4 h-4 text-[#9097A6]" strokeWidth={1.6} />
@@ -173,8 +182,12 @@ export const TonightStrip: React.FC = () => {
         </div>
       </div>
 
+      )}
+
       {/* Cameras & Network Glance — natural compact height */}
-      <div className="lg:col-span-5 space-y-4">
+      {hasRight && (
+      <div className={`${showCineMind ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-4`}>
+        {showCameras && (
         <div className="rounded-2xl bg-[#101217] border border-white/[0.07] p-4 sm:p-5">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
@@ -195,7 +208,9 @@ export const TonightStrip: React.FC = () => {
             )}
           </div>
         </div>
+        )}
 
+        {showWifi && (
         <div className="rounded-2xl bg-[#101217] border border-white/[0.07] p-4 sm:p-5">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
@@ -221,7 +236,9 @@ export const TonightStrip: React.FC = () => {
             Open Wi-Fi radios &amp; client workbench →
           </button>
         </div>
+        )}
       </div>
+      )}
     </section>
   );
 };

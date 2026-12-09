@@ -224,6 +224,7 @@ export const SetupWizardModal: React.FC<{
   const haOk = Boolean(householdSummary?.home_assistant?.reachable);
   const unifiOk = Boolean(unifi?.connected);
   const ollamaOk = Boolean((status?.local_models || []).length > 0);
+  const cloudAiOk = Boolean(Object.values(status?.layers?.layer2_status || {}).some(p => p?.ready));
 
   return (
     <div
@@ -466,11 +467,12 @@ export const SetupWizardModal: React.FC<{
               <p className="text-[12.5px] text-[#9097A6]">
                 Local bridges detected right now. You can pair or adjust tokens anytime in System → Integrations.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className={`grid grid-cols-1 ${unifiOk ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-2.5`}>
                 {[
                   { name: 'Home Assistant', ok: haOk, detail: haOk ? `${householdSummary?.home_assistant?.entity_count ?? 0} entities` : 'Not configured' },
-                  { name: 'UniFi Network', ok: unifiOk, detail: unifiOk ? `${unifi?.aps?.length ?? 0} APs online` : 'Optional' },
+                  { name: 'Cloud AI (OpenAI / Gemini / Claude)', ok: cloudAiOk, detail: cloudAiOk ? 'API Key Ready' : 'Optional · Integrations' },
                   { name: 'Ollama Local AI', ok: ollamaOk, detail: ollamaOk ? `${status?.local_models?.length ?? 0} models` : 'Optional' },
+                  ...(unifiOk ? [{ name: 'UniFi Network', ok: true, detail: `${unifi?.aps?.length ?? 0} APs online` }] : []),
                 ].map(item => (
                   <div key={item.name} className="rounded-xl border border-white/[0.07] bg-[#161921] p-3">
                     <div className="flex items-center justify-between">
